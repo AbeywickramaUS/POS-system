@@ -1,3 +1,4 @@
+import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
 import {
   FiSearch, FiTrash2, FiMinus, FiPlus, FiShoppingCart,
@@ -44,6 +45,14 @@ export default function SalesPage() {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchResults, setSearchResults] = React.useState([]);
   const [showSearch, setShowSearch] = React.useState(false);
+
+  const [selectedResult, setSelectedResult] = React.useState(0);
+  const searchRequest = React.useRef(0);
+  const activeOption = React.useRef(null);
+
+  React.useEffect(() => {
+    if (showSearch) activeOption.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedResult, showSearch]);
 
   const [checkingOut, setCheckingOut] = React.useState(false);
   const [lastSale, setLastSale] = React.useState(null);
@@ -104,13 +113,37 @@ export default function SalesPage() {
 
   // ── Search ───────────────────────────────────────────────
   const handleSearch = async (query) => {
+    const request = ++searchRequest.current;
+    setSelectedResult(0);
+    setSearchResults([]);
+    setShowSearch(false);
     setSearchQuery(query);
     if (query.length < 2) { setSearchResults([]); setShowSearch(false); return; }
     try {
       const { data } = await productsAPI.getAll({ search: query, limit: 10 });
+      if (request !== searchRequest.current) return;
       setSearchResults(data.products);
       setShowSearch(true);
     } catch {}
+  };
+
+  const closeSearch = () => {
+    searchRequest.current++;
+    setShowSearch(false);
+  };
+
+  const handleSearchKey = event => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') { closeSearch(); return; }
+    if (!showSearch || !searchResults.length) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) addToCart(searchResults[selectedResult]);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setSelectedResult(index => Math.max(0, Math.min(searchResults.length - 1, index + step)));
+    }
   };
 
   // ── Cart ─────────────────────────────────────────────────
@@ -164,7 +197,8 @@ export default function SalesPage() {
       }
       return [...prev, buildCartItem(product)];
     });
-    setShowSearch(false);
+    closeSearch();
+    setSearchResults([]);
     setSearchQuery('');
   };
 
@@ -283,11 +317,12 @@ export default function SalesPage() {
       setShowSuccess(true);
       loadBorrowers(); // Refresh borrower balances
 
-      if (window.electronAPI && settings?.printerName) {
-        try {
-          const r = await window.electronAPI.printReceipt({ sale, settings });
-          if (!r.success) toast.warning(`Print failed: ${r.error}`);
-        } catch { toast.warning('Could not print receipt'); }
+      clearCart();
+      try {
+        const result = await printSaleReceipt({ sale, settings });
+        if (!result.success) toast.warning('Sale saved. Printing failed: ' + result.error);
+      } catch (error) {
+        toast.warning('Sale saved. Printing failed: ' + error.message);
       }
 
       toast.success(
@@ -295,7 +330,7 @@ export default function SalesPage() {
           ? `Credit sale completed! Charged to ${sale.borrowerName}. Invoice: ${sale.invoiceNo}`
           : `Sale completed! Invoice: ${sale.invoiceNo}`
       );
-      setTimeout(() => { clearCart(); setShowSuccess(false); setLastSale(null); }, 3500);
+      setTimeout(() => setShowSuccess(false), 3500);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Checkout failed');
     } finally {
@@ -304,12 +339,10 @@ export default function SalesPage() {
   };
 
   const handlePrintLast = async () => {
-    if (!lastSale || !window.electronAPI) {
-      toast.info('Printing is only available in the desktop app'); return;
-    }
+    if (!lastSale) return;
     try {
-      const r = await window.electronAPI.printReceipt({ sale: lastSale, settings });
-      if (r.success) toast.success('Receipt printed');
+      const r = await printSaleReceipt({ sale: lastSale, settings });
+      if (r.success) toast.info(r.message);
       else toast.error(`Print failed: ${r.error}`);
     } catch { toast.error('Print error'); }
   };
@@ -337,6 +370,10 @@ export default function SalesPage() {
               <FiSearch className="icon" />
               <input type="text" className="form-input"
                 placeholder="Search products by name..."
+                role="combobox" aria-label="Search products by name" aria-autocomplete="list"
+                aria-controls="product-search-results" aria-expanded={showSearch && searchResults.length > 0}
+                aria-activedescendant={showSearch && searchResults.length ? 'product-option-' + selectedResult : undefined}
+                onKeyDown={handleSearchKey} onBlur={closeSearch}
                 value={searchQuery}
                 onChange={e => handleSearch(e.target.value)}
                 onFocus={() => searchResults.length > 0 && setShowSearch(true)}
@@ -344,21 +381,23 @@ export default function SalesPage() {
             </div>
 
             {showSearch && searchResults.length > 0 && (
-              <div style={{
+              <div id="product-search-results" role="listbox" style={{
                 position: 'absolute', top: '100%', left: 16, right: 16,
                 background: 'var(--bg-secondary)', border: '1px solid var(--border-color)',
                 borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
                 maxHeight: 250, overflowY: 'auto', zIndex: 50
               }}>
-                {searchResults.map(p => (
-                  <div key={p._id} onClick={() => addToCart(p)}
+                {searchResults.map((p, index) => (
+                  <div key={p._id} role="option" id={'product-option-' + index}
+                    ref={index === selectedResult ? activeOption : null}
+                    aria-selected={selectedResult === index} onMouseDown={e => e.preventDefault()} onClick={() => addToCart(p)}
                     style={{
+                      background: selectedResult === index ? 'var(--info-bg)' : undefined,
                       padding: '10px 16px', cursor: 'pointer', display: 'flex',
                       justifyContent: 'space-between', alignItems: 'center',
                       borderBottom: '1px solid var(--border-color)', transition: 'background 150ms'
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(79,70,229,0.08)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    onMouseMove={() => setSelectedResult(index)}>
                     <div>
                       <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -759,7 +798,7 @@ export default function SalesPage() {
           </button>
 
           {lastSale && (
-            <button className="btn btn-secondary" onClick={handlePrintLast} style={{ width: '100%' }}>
+            <button className="btn btn-secondary" onClick={handlePrintLast} disabled={checkingOut} style={{ width: '100%' }}>
               <FiPrinter /> Reprint Last Receipt
             </button>
           )}

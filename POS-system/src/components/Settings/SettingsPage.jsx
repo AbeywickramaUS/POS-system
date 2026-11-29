@@ -1,7 +1,23 @@
+import { buildReceiptHtml } from '../../utils/receiptHtml.mjs';
+import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
 import { FiSave, FiPrinter, FiInfo, FiCheckCircle } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { settingsAPI } from '../../utils/api';
+
+const testSale = {
+        invoiceNo: 'TEST-RECEIPT',
+        items: [
+          { name: 'Test Item 1', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 1', unit: 'pcs', quantity: 2, unitPrice: 100.00, discount: 0, lineTotal: 200.00 },
+          { name: 'Test Item 2', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 2', unit: 'pcs', quantity: 1, unitPrice: 550.00, discount: 50, lineTotal: 500.00 }
+        ],
+        subtotal: 700.00,
+        orderDiscount: 0,
+        grandTotal: 700.00,
+        cashReceived: 1000.00,
+        changeGiven: 300.00,
+        createdAt: new Date().toISOString()
+      };
 
 export default function SettingsPage() {
   const [form, setForm] = React.useState({
@@ -76,10 +92,6 @@ export default function SettingsPage() {
   };
 
   const handleTestPrint = async () => {
-    if (!window.electronAPI) {
-      toast.info('Printing is only available in the desktop app');
-      return;
-    }
     if (!form.printerName) {
       toast.warning('Please select a printer first');
       return;
@@ -87,23 +99,11 @@ export default function SettingsPage() {
 
     setTestPrinting(true);
     try {
-      const testSale = {
-        invoiceNo: 'TEST-RECEIPT',
-        items: [
-          { name: 'Test Item 1', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 1', quantity: 2, unitPrice: 100.00, discount: 0, lineTotal: 200.00 },
-          { name: 'Test Item 2', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 2', quantity: 1, unitPrice: 550.00, discount: 50, lineTotal: 500.00 }
-        ],
-        subtotal: 700.00,
-        orderDiscount: 0,
-        grandTotal: 700.00,
-        cashReceived: 1000.00,
-        changeGiven: 300.00,
-        createdAt: new Date().toISOString()
-      };
 
-      const result = await window.electronAPI.printReceipt({ sale: testSale, settings: form });
+
+      const result = await printSaleReceipt({ sale: testSale, settings: form });
       if (result.success) {
-        toast.success('Test receipt printed!');
+        toast.info(result.message);
       } else {
         toast.error(`Print failed: ${result.error}`);
       }
@@ -238,8 +238,8 @@ export default function SettingsPage() {
                     placeholder="Enter printer name manually"
                   />
                   <p className="text-muted" style={{ fontSize: 12, marginTop: 6 }}>
-                    Printer detection is only available when running in the desktop app.
-                    You can manually enter the printer's system name.
+                    Completed sales print automatically to the saved Windows printer.
+                    Use the exact Windows queue name.
                   </p>
                 </>
               )}
@@ -259,45 +259,7 @@ export default function SettingsPage() {
               )}
             </button>
 
-            {/* Receipt Preview */}
-            <div style={{
-              marginTop: 20,
-              background: 'var(--bg-primary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--radius-md)',
-              padding: 20,
-              fontFamily: 'Nirmala UI, Iskoola Pota, sans-serif',
-              fontSize: 11,
-              lineHeight: 1.6,
-              color: 'var(--text-secondary)',
-              whiteSpace: 'pre-wrap'
-            }}>
-              <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
-                  {'='.repeat(34)}
-                </div>
-                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {form.shopNameSinhala || 'වෙළඳසැලේ නම'}
-                </div>
-                <div>{form.addressSinhala || 'වෙළඳසැලේ ලිපිනය'}</div>
-                <div>දුරකථන: {form.telephone || '—'}</div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
-                  {'='.repeat(34)}
-                </div>
-              </div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                {`බිල් අංකය: INV-XXXXXXXX-0001\nදිනය: ${new Date().toLocaleDateString('si-LK')}\n\nභාණ්ඩය: සාම්පල භාණ්ඩය\nප්‍රමාණය: 2 × රු. 100.00 = රු. 200.00\nමුළු මුදල: රු. 200.00\nගෙවූ මුදල: රු. 500.00\nඉතිරි මුදල: රු. 300.00`}
-              </div>
-              <div style={{ textAlign: 'center', marginTop: 8 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
-                  {'='.repeat(34)}
-                </div>
-                <div>{form.receiptFooterSinhala || 'ස්තුතියි!'}</div>
-                <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
-                  {'='.repeat(34)}
-                </div>
-              </div>
-            </div>
+            <iframe title="Receipt preview" sandbox="" srcDoc={buildReceiptHtml({sale:testSale,settings:form})} style={{width:"100%",height:440,marginTop:20,border:"1px solid var(--border-color)",background:"white"}} />
           </div>
         </div>
 

@@ -10,6 +10,7 @@ const saleItemSchema = new mongoose.Schema({
   sinhalaName: { type: String, default: '' },
   barcode: { type: String, default: '' },
   quantity: { type: Number, required: true, min: 0.001 },
+  unit: { type: String, trim: true },
   unitPrice: { type: Number, required: true, min: 0 },
   discount: { type: Number, default: 0, min: 0 },
   lineTotal: { type: Number, required: true }

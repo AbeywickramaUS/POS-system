@@ -1,7 +1,7 @@
 import React from 'react';
 import { FiX, FiInfo } from 'react-icons/fi';
 
-const UNITS = ['pcs', 'kg', 'g', 'litre', 'ml', 'pack', 'box', 'dozen', 'lb'];
+const UNITS = ['pcs', 'kg', 'g', 'litre', 'ml', 'pack', 'bottle', 'box', 'dozen', 'lb'];
 const DECIMAL_UNITS = ['kg', 'g', 'litre', 'ml', 'lb'];
 
 const defaultForm = () => ({

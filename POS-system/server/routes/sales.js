@@ -101,6 +101,7 @@ router.post('/checkout', async (req, res) => {
         sinhalaName: product.sinhalaName || '',
         barcode: product.barcode || '',
         quantity: requestedQty,
+        unit: product.unit,
         unitPrice: product.sellingPrice,
         discount: itemDiscount,
         lineTotal: Math.max(0, lineTotal)

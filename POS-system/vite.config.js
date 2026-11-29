@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+import localReceiptPrinting from './server/localReceiptPrinting.cjs';
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), localReceiptPrinting()],
   server: {
     port: 5173,
     proxy: {

@@ -362,3 +362,38 @@ App accessible at: **http://localhost:5173**
 
 ### Status
 ✅ Log Entry #8 complete — dev environment fully operational on 2026-11-26
+
+---
+
+## Log Entry #9 — Checkout, thermal receipts, and Sales Terminal updates
+
+**Work period** 2026-11-29 to 2026-11-30 (Asia/Colombo)
+
+### Checkout and invoice history
+
+Pulled `a191e46` on November 29. Checkout validates stock, quantities, discounts, and payments and assigns invoice numbers using a daily counter. Voiding an invoice preserves its history, restores stock, and excludes the voided sale from reports. Credit voids check subsequent borrower ledger activity. Standalone MongoDB uses conditional updates and rollback during a request. A process crash can still interrupt a multi-document update.
+
+### Printer setup and automatic printing
+
+Windows detected the USB thermal device as Printer POS-80 on USB001. The POS now uses the installed **XP-80C** queue and an **80 mm** roll. Commit `99616d5` connects successful cash and credit checkout to automatic printing. Browser development mode sends saved invoices through the local print service. The Windows thermal renderer draws Sinhala text and the logo into monochrome ESC/POS raster bands and submits them to the spooler. Settings provides a test receipt, and Sales Terminal can reprint the last sale. A print error is reported separately after the sale has been saved.
+
+### Final receipt layout
+
+- The centered ASM logo sits above the English shop name in bold Arial. The address and telephone numbers appear below. The item rows use compact Nirmala UI text, with aligned quantity, unit price, discount, and line total. The grand total is bold.
+- Quantities include their unit of measure, such as `0.5 kg` or `2 pcs`. New sales store the product's base unit with each invoice line. Browser reprints of older invoices use the product's current unit when the historical line has none and the product can still be loaded.
+- Cash and credit receipts show the relevant payment amounts. The layout omits the barcode, separate bill title, Sinhala shop-name line, payment-type headings, and borrower name.
+- Receipt length follows the measured content, including wrapped names. The renderer supports 58 mm and 80 mm rolls and feeds five lines after the footer before cutting. The final footer line reads **System by LogicGrid IT - 0769961604**. Settings preview and thermal printing use the same receipt content definition in `src/utils/receiptLines.mjs`.
+
+### Sales Terminal and Inventory
+
+Product-name search starts after two characters. The first match is highlighted. Up and Down move the selection, Enter adds it to the cart, and Escape closes the list. Late search responses are discarded when the query changes. Inventory and the server product model both accept `bottle` as a unit of measure.
+
+### Verification
+
+- An isolated checkout of two Rs 100 items with Rs 10 in item discounts and a Rs 5 bill discount produced a Rs 185 total and Rs 15 change from Rs 200. Test stock went from five to three. The test used a separate database.
+- Windows accepted thermal test jobs 5, 6, and 9. The user confirmed the revised bottom spacing after job 9. Subsequent typography changes passed rendering checks on both supported widths. Physical output of the final font revision has not been confirmed.
+- The production frontend build passed. The running API recognized the bottle unit, and the Sales Terminal returned HTTP 200.
+
+### Git status at log update
+
+On November 30, local `main` contained feature commit `99616d5`. GitHub `main` still pointed to `a191e46`. The conflict check found no divergence before the feature commit. The push remains pending because Windows denied Git Credential Manager access and the GitHub connector had no installation for this repository. The unused `server/receiptLines.cjs` remained untracked.

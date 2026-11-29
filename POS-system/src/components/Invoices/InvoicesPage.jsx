@@ -70,8 +70,8 @@ export default function InvoicesPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await salesAPI.delete(deleteTarget._id);
-      toast.success(`Invoice ${deleteTarget.invoiceNo} deleted`);
+      await salesAPI.void(deleteTarget._id);
+      toast.success(`Invoice ${deleteTarget.invoiceNo} voided`);
       setDeleteTarget(null);
       // Close detail modal if viewing the deleted invoice
       if (selectedInvoice?._id === deleteTarget._id) {
@@ -80,7 +80,7 @@ export default function InvoicesPage() {
       }
       loadInvoices();
     } catch (err) {
-      toast.error('Failed to delete invoice');
+      toast.error(err.response?.data?.error || 'Failed to void invoice');
     } finally {
       setDeleting(false);
     }
@@ -129,7 +129,7 @@ export default function InvoicesPage() {
         <div className="stat-card">
           <div className="stat-icon revenue"><FiShoppingBag /></div>
           <div className="stat-info">
-            <h3>Rs. {invoices.reduce((s, i) => s + i.grandTotal, 0).toFixed(2)}</h3>
+            <h3>Rs. {invoices.reduce((s, i) => s + (i.voidedAt || i.voiding ? 0 : i.grandTotal), 0).toFixed(2)}</h3>
             <p>Page Total Revenue</p>
           </div>
         </div>
@@ -251,6 +251,7 @@ export default function InvoicesPage() {
                         }}>
                           {invoice.invoiceNo}
                         </span>
+                        {invoice.voidedAt && <span className="badge badge-danger" style={{ marginLeft: 6 }}>VOID</span>}
                       </td>
                       <td>
                         {invoice.paymentType === 'credit' ? (
@@ -311,14 +312,14 @@ export default function InvoicesPage() {
                           >
                             <FiEye size={15} />
                           </button>
-                          <button
+                          {!invoice.voidedAt && !invoice.voiding && <button
                             className="btn btn-icon btn-ghost"
                             onClick={() => setDeleteTarget(invoice)}
-                            title="Delete invoice"
+                            title="Void invoice"
                             style={{ color: 'var(--danger)' }}
                           >
                             <FiTrash2 size={15} />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -534,15 +535,15 @@ export default function InvoicesPage() {
                 </div>
 
                 <div className="modal-footer">
-                  <button
+                  {!selectedInvoice.voidedAt && !selectedInvoice.voiding && <button
                     className="btn btn-danger btn-sm"
                     onClick={() => {
                       setShowDetail(false);
                       setDeleteTarget(selectedInvoice);
                     }}
                   >
-                    <FiTrash2 size={14} /> Delete Invoice
-                  </button>
+                    <FiTrash2 size={14} /> Void Invoice
+                  </button>}
                   <button className="btn btn-secondary" onClick={() => setShowDetail(false)}>
                     Close
                   </button>
@@ -553,7 +554,7 @@ export default function InvoicesPage() {
         </div>
       )}
 
-      {/* ===== Delete Confirmation Modal ===== */}
+      {/* ===== Void Confirmation Modal ===== */}
       {deleteTarget && (
         <div className="modal-overlay" onClick={() => !deleting && setDeleteTarget(null)}>
           <div
@@ -576,9 +577,9 @@ export default function InvoicesPage() {
               }}>
                 <FiAlertTriangle />
               </div>
-              <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Delete Invoice?</h3>
+              <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Void Invoice?</h3>
               <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 4 }}>
-                Are you sure you want to delete this invoice?
+                The invoice remains in history. Stock will be restored and credit reversed when safe.
               </p>
               <p style={{
                 fontWeight: 700,
@@ -601,7 +602,7 @@ export default function InvoicesPage() {
                 borderRadius: 'var(--radius-sm)',
                 display: 'inline-block'
               }}>
-                This action cannot be undone.
+                Review the invoice before voiding it.
               </p>
             </div>
             <div className="modal-footer" style={{ justifyContent: 'center' }}>
@@ -618,9 +619,9 @@ export default function InvoicesPage() {
                 disabled={deleting}
               >
                 {deleting ? (
-                  <><span className="loading-spinner" style={{ width: 14, height: 14 }}></span> Deleting...</>
+                  <><span className="loading-spinner" style={{ width: 14, height: 14 }}></span> Voiding...</>
                 ) : (
-                  <><FiTrash2 size={14} /> Delete Invoice</>
+                  <><FiTrash2 size={14} /> Void Invoice</>
                 )}
               </button>
             </div>

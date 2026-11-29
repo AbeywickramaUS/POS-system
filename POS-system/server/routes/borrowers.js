@@ -268,9 +268,9 @@ router.get('/:id/transactions', async (req, res) => {
 router.post('/:id/payments', async (req, res) => {
   try {
     const { amount, paymentMethod = 'cash', reference = '', notes = '', date } = req.body;
-    const payAmount = parseFloat(amount);
+    const payAmount = Number(amount);
 
-    if (isNaN(payAmount) || payAmount <= 0) {
+    if (!Number.isFinite(payAmount) || payAmount <= 0) {
       return res.status(400).json({ error: 'Payment amount must be greater than 0' });
     }
 
@@ -280,11 +280,19 @@ router.post('/:id/payments', async (req, res) => {
     }
 
     const balanceBefore = borrower.currentBalance;
+    if (payAmount > balanceBefore) {
+      return res.status(400).json({ error: 'Payment exceeds outstanding balance' });
+    }
     const balanceAfter = Math.max(0, balanceBefore - payAmount);
 
-    borrower.currentBalance = balanceAfter;
-    borrower.totalPaid += payAmount;
-    await borrower.save();
+    const updatedBorrower = await Borrower.findOneAndUpdate(
+      { _id: borrower._id, currentBalance: balanceBefore },
+      { $inc: { currentBalance: -payAmount, totalPaid: payAmount } },
+      { new: true }
+    );
+    if (!updatedBorrower) {
+      return res.status(409).json({ error: 'Balance changed. Refresh and try again.' });
+    }
 
     const transaction = new LoanTransaction({
       borrower: borrower._id,
@@ -298,11 +306,18 @@ router.post('/:id/payments', async (req, res) => {
       date: date ? new Date(date) : new Date()
     });
 
-    await transaction.save();
+    try {
+      await transaction.save();
+    } catch (error) {
+      await Borrower.findByIdAndUpdate(borrower._id, {
+        $inc: { currentBalance: payAmount, totalPaid: -payAmount }
+      });
+      throw error;
+    }
 
     res.status(201).json({
       message: 'Payment recorded successfully',
-      borrower,
+      borrower: updatedBorrower,
       transaction
     });
   } catch (error) {
@@ -314,9 +329,9 @@ router.post('/:id/payments', async (req, res) => {
 router.post('/:id/manual-loan', async (req, res) => {
   try {
     const { amount, notes = '', date } = req.body;
-    const loanAmount = parseFloat(amount);
+    const loanAmount = Number(amount);
 
-    if (isNaN(loanAmount) || loanAmount <= 0) {
+    if (!Number.isFinite(loanAmount) || loanAmount <= 0) {
       return res.status(400).json({ error: 'Loan amount must be greater than 0' });
     }
 
@@ -336,9 +351,14 @@ router.post('/:id/manual-loan', async (req, res) => {
     const balanceBefore = borrower.currentBalance;
     const balanceAfter = balanceBefore + loanAmount;
 
-    borrower.currentBalance = balanceAfter;
-    borrower.totalCreditGiven += loanAmount;
-    await borrower.save();
+    const updatedBorrower = await Borrower.findOneAndUpdate(
+      { _id: borrower._id, currentBalance: balanceBefore },
+      { $inc: { currentBalance: loanAmount, totalCreditGiven: loanAmount } },
+      { new: true }
+    );
+    if (!updatedBorrower) {
+      return res.status(409).json({ error: 'Balance changed. Refresh and try again.' });
+    }
 
     const transaction = new LoanTransaction({
       borrower: borrower._id,
@@ -350,11 +370,18 @@ router.post('/:id/manual-loan', async (req, res) => {
       date: date ? new Date(date) : new Date()
     });
 
-    await transaction.save();
+    try {
+      await transaction.save();
+    } catch (error) {
+      await Borrower.findByIdAndUpdate(borrower._id, {
+        $inc: { currentBalance: -loanAmount, totalCreditGiven: -loanAmount }
+      });
+      throw error;
+    }
 
     res.status(201).json({
       message: 'Loan / credit recorded successfully',
-      borrower,
+      borrower: updatedBorrower,
       transaction
     });
   } catch (error) {

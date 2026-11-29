@@ -14,7 +14,7 @@ router.get('/daily-summary', async (req, res) => {
     endOfDay.setHours(23, 59, 59, 999);
 
     const result = await Sale.aggregate([
-      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay } } },
+      { $match: { createdAt: { $gte: startOfDay, $lte: endOfDay }, voidedAt: null, voiding: { $ne: true } } },
       {
         $group: {
           _id: null,
@@ -36,12 +36,12 @@ router.get('/daily-summary', async (req, res) => {
     };
 
     // Low stock count
-    const lowStockCount = await Product.countDocuments({
+    const lowStockCount = await Product.countDocuments({ archivedAt: null,
       $expr: { $lte: ['$stock', '$lowStockThreshold'] }
     });
 
     // Total products count
-    const totalProducts = await Product.countDocuments();
+    const totalProducts = await Product.countDocuments({ archivedAt: null });
 
     res.json({ ...summary, lowStockCount, totalProducts });
   } catch (error) {
@@ -58,7 +58,7 @@ router.get('/daily-chart', async (req, res) => {
     startDate.setHours(0, 0, 0, 0);
 
     const result = await Sale.aggregate([
-      { $match: { createdAt: { $gte: startDate } } },
+      { $match: { createdAt: { $gte: startDate }, voidedAt: null, voiding: { $ne: true } } },
       {
         $group: {
           _id: {
@@ -103,7 +103,7 @@ router.get('/top-products', async (req, res) => {
     startDate.setHours(0, 0, 0, 0);
 
     const result = await Sale.aggregate([
-      { $match: { createdAt: { $gte: startDate } } },
+      { $match: { createdAt: { $gte: startDate }, voidedAt: null, voiding: { $ne: true } } },
       { $unwind: '$items' },
       {
         $group: {
@@ -126,7 +126,7 @@ router.get('/top-products', async (req, res) => {
 // GET /api/reports/low-stock — products below threshold
 router.get('/low-stock', async (req, res) => {
   try {
-    const products = await Product.find({
+    const products = await Product.find({ archivedAt: null,
       $expr: { $lte: ['$stock', '$lowStockThreshold'] }
     }).sort({ stock: 1 }).limit(50);
 

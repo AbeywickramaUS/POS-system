@@ -19,11 +19,11 @@ router.get('/', async (req, res) => {
 // PUT /api/settings — update shop settings
 router.put('/', async (req, res) => {
   try {
-    const { shopName, telephone, address, receiptFooter, printerName } = req.body;
+    const { shopName, shopNameSinhala, telephone, address, addressSinhala, receiptFooter, receiptFooterSinhala, printerName, paperWidth } = req.body;
 
     const settings = await Settings.findOneAndUpdate(
       { key: 'shop_info' },
-      { shopName, telephone, address, receiptFooter, printerName },
+      { shopName, shopNameSinhala, telephone, address, addressSinhala, receiptFooter, receiptFooterSinhala, printerName, paperWidth },
       { new: true, upsert: true, runValidators: true }
     );
 

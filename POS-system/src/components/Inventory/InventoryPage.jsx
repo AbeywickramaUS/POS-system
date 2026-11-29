@@ -85,12 +85,12 @@ export default function InventoryPage() {
   const handleDelete = async (product) => {
     try {
       await productsAPI.delete(product._id);
-      toast.success(`"${product.name}" deleted`);
+      toast.success(`"${product.name}" archived`);
       setDeleteConfirm(null);
       loadProducts();
       loadCategories();
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to delete product');
+      toast.error(err.response?.data?.error || 'Failed to archive product');
     }
   };
 
@@ -250,6 +250,7 @@ export default function InventoryPage() {
           <thead>
             <tr>
               <th>Name</th>
+              <th>Sinhala Receipt Name</th>
               <th>Barcode</th>
               <th>Category</th>
               <th className="text-right">Cost (Rs.)</th>
@@ -263,13 +264,13 @@ export default function InventoryPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="9" className="text-center" style={{ padding: 40 }}>
+                <td colSpan="10" className="text-center" style={{ padding: 40 }}>
                   <div className="loading-spinner" style={{ margin: '0 auto' }}></div>
                 </td>
               </tr>
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan="9">
+                <td colSpan="10">
                   <div className="empty-state">
                     <FiPackage className="icon" />
                     <h3>No products found</h3>
@@ -292,6 +293,9 @@ export default function InventoryPage() {
                     }}
                   >
                     <td style={{ fontWeight: 500 }}>{product.name}</td>
+                    <td lang="si" style={{ fontFamily: 'Nirmala UI, Iskoola Pota, sans-serif' }}>
+                      {product.sinhalaName || <span className="text-muted">Add Sinhala name</span>}
+                    </td>
                     <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>
                       {product.barcode || '—'}
                     </td>
@@ -388,15 +392,15 @@ export default function InventoryPage() {
         <div className="modal-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>Delete Product</h2>
+                    <h2>Archive Product</h2>
             </div>
             <div className="modal-body">
-              <p>Are you sure you want to delete <strong>"{deleteConfirm.name}"</strong>?</p>
-              <p className="text-muted" style={{ marginTop: 8, fontSize: 13 }}>This action cannot be undone.</p>
+              <p>Are you sure you want to archive <strong>"{deleteConfirm.name}"</strong>?</p>
+              <p className="text-muted" style={{ marginTop: 8, fontSize: 13 }}>It will leave inventory but remain linked to past invoices.</p>
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setDeleteConfirm(null)}>Cancel</button>
-              <button className="btn btn-danger" onClick={() => handleDelete(deleteConfirm)}>Delete</button>
+              <button className="btn btn-danger" onClick={() => handleDelete(deleteConfirm)}>Archive</button>
             </div>
           </div>
         </div>

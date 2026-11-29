@@ -6,6 +6,7 @@ const productSchema = new mongoose.Schema({
     required: [true, 'Product name is required'],
     trim: true
   },
+  sinhalaName: { type: String, trim: true, default: '' },
   barcode: {
     type: String,
     unique: true,
@@ -47,7 +48,8 @@ const productSchema = new mongoose.Schema({
   allowDecimal: {
     type: Boolean,
     default: false
-  }
+  },
+  archivedAt: { type: Date, default: null }
 }, {
   timestamps: true
 });

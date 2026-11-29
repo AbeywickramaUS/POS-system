@@ -6,7 +6,7 @@ const Product = require('../models/Product');
 router.get('/', async (req, res) => {
   try {
     const { search, category, lowStock, page = 1, limit = 50 } = req.query;
-    const filter = {};
+    const filter = { archivedAt: null };
 
     if (search) {
       filter.$or = [
@@ -44,7 +44,7 @@ router.get('/', async (req, res) => {
 // GET /api/products/categories — distinct categories
 router.get('/categories', async (req, res) => {
   try {
-    const categories = await Product.distinct('category');
+    const categories = await Product.distinct('category', { archivedAt: null });
     res.json(categories.filter(Boolean).sort());
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -54,7 +54,7 @@ router.get('/categories', async (req, res) => {
 // GET /api/products/barcode/:barcode — lookup by barcode
 router.get('/barcode/:barcode', async (req, res) => {
   try {
-    const product = await Product.findOne({ barcode: req.params.barcode });
+    const product = await Product.findOne({ barcode: req.params.barcode, archivedAt: null });
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -67,7 +67,7 @@ router.get('/barcode/:barcode', async (req, res) => {
 // GET /api/products/:id — get single product
 router.get('/:id', async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findOne({ _id: req.params.id, archivedAt: null });
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -94,8 +94,8 @@ router.post('/', async (req, res) => {
 // PUT /api/products/:id — update product
 router.put('/:id', async (req, res) => {
   try {
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, archivedAt: null },
       req.body,
       { new: true, runValidators: true }
     );
@@ -115,7 +115,7 @@ router.put('/:id', async (req, res) => {
 router.patch('/:id/stock', async (req, res) => {
   try {
     const { adjustment } = req.body; // positive = add, negative = deduct
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findOne({ _id: req.params.id, archivedAt: null });
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
@@ -131,11 +131,15 @@ router.patch('/:id/stock', async (req, res) => {
 // DELETE /api/products/:id — delete product
 router.delete('/:id', async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, archivedAt: null },
+      { $set: { archivedAt: new Date() }, $unset: { barcode: '' } },
+      { new: true }
+    );
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    res.json({ message: 'Product deleted successfully' });
+    res.json({ message: 'Product archived successfully' });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

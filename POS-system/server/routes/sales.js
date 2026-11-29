@@ -4,27 +4,35 @@ const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const Borrower = require('../models/Borrower');
 const LoanTransaction = require('../models/LoanTransaction');
+const InvoiceCounter = require('../models/InvoiceCounter');
 
 // Helper: generate invoice number
 const generateInvoiceNo = async () => {
   const today = new Date();
-  const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(today);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const dateStr = `${values.year}${values.month}${values.day}`;
   const prefix = `INV-${dateStr}-`;
-
   const lastSale = await Sale.findOne({ invoiceNo: { $regex: `^${prefix}` } })
     .sort({ invoiceNo: -1 });
-
-  let seq = 1;
-  if (lastSale) {
-    const lastSeq = parseInt(lastSale.invoiceNo.split('-').pop());
-    seq = lastSeq + 1;
-  }
-
-  return `${prefix}${String(seq).padStart(4, '0')}`;
+  const lastSequence = lastSale ? Number(lastSale.invoiceNo.split('-').pop()) || 0 : 0;
+  await InvoiceCounter.updateOne({ _id: dateStr }, {
+    $max: { sequence: lastSequence }
+  }, { upsert: true });
+  const counter = await InvoiceCounter.findByIdAndUpdate(
+    dateStr, { $inc: { sequence: 1 } }, { new: true, upsert: true, setDefaultsOnInsert: true }
+  );
+  return `${prefix}${String(counter.sequence).padStart(4, '0')}`;
 };
 
 // POST /api/sales/checkout — process a sale (cash or credit)
 router.post('/checkout', async (req, res) => {
+  const reservedStock = [];
+  let savedSale = null;
+  let updatedBorrower = null;
+  let savedLoanTx = null;
   try {
     const {
       items,
@@ -37,25 +45,43 @@ router.post('/checkout', async (req, res) => {
     if (!items || items.length === 0) {
       return res.status(400).json({ error: 'Cart is empty' });
     }
+    if (!Array.isArray(items)) return res.status(400).json({ error: 'Invalid cart' });
+    const discountAmount = Number(orderDiscount);
+    const paidAmount = Number(cashReceived);
+    if (!Number.isFinite(discountAmount) || discountAmount < 0 ||
+        !Number.isFinite(paidAmount) || paidAmount < 0) {
+      return res.status(400).json({ error: 'Invalid discount or payment amount' });
+    }
+    if (!['cash', 'credit'].includes(paymentType)) {
+      return res.status(400).json({ error: 'Invalid payment type' });
+    }
 
     // Build sale items and validate stock
     const saleItems = [];
     let subtotal = 0;
+    const seenProducts = new Set();
 
     for (const item of items) {
-      const product = await Product.findById(item.productId);
+      if (!item || !item.productId || seenProducts.has(String(item.productId))) {
+        return res.status(400).json({ error: 'Invalid or duplicate product in cart' });
+      }
+      seenProducts.add(String(item.productId));
+      const product = await Product.findOne({ _id: item.productId, archivedAt: null });
       if (!product) {
         return res.status(404).json({ error: `Product not found: ${item.name || item.productId}` });
       }
 
-      const qty = parseFloat(item.quantity);
-      if (isNaN(qty) || qty <= 0) {
+      const qty = Number(item.quantity);
+      if (!Number.isFinite(qty) || qty <= 0) {
         return res.status(400).json({ error: `Invalid quantity for "${product.name}"` });
       }
 
       // Round stock and qty to 3 decimal places to avoid floating point issues
       const availableStock = Math.round(product.stock * 1000) / 1000;
       const requestedQty = Math.round(qty * 1000) / 1000;
+      if (requestedQty <= 0 || (!product.allowDecimal && !Number.isInteger(requestedQty))) {
+        return res.status(400).json({ error: `Invalid quantity for "${product.name}"` });
+      }
 
       if (availableStock < requestedQty) {
         return res.status(400).json({
@@ -63,24 +89,33 @@ router.post('/checkout', async (req, res) => {
         });
       }
 
-      const lineTotal = (product.sellingPrice * requestedQty) - (item.discount || 0);
+      const itemDiscount = Number(item.discount ?? 0);
+      const grossTotal = product.sellingPrice * requestedQty;
+      if (!Number.isFinite(itemDiscount) || itemDiscount < 0 || itemDiscount > grossTotal) {
+        return res.status(400).json({ error: `Invalid discount for "${product.name}"` });
+      }
+      const lineTotal = grossTotal - itemDiscount;
       saleItems.push({
         product: product._id,
         name: product.name,
+        sinhalaName: product.sinhalaName || '',
         barcode: product.barcode || '',
         quantity: requestedQty,
         unitPrice: product.sellingPrice,
-        discount: item.discount || 0,
+        discount: itemDiscount,
         lineTotal: Math.max(0, lineTotal)
       });
       subtotal += Math.max(0, lineTotal);
     }
 
-    const grandTotal = Math.max(0, subtotal - orderDiscount);
+    if (discountAmount > subtotal) {
+      return res.status(400).json({ error: 'Bill discount exceeds subtotal' });
+    }
+    const grandTotal = subtotal - discountAmount;
 
     let borrower = null;
     let creditAmount = 0;
-    let finalCashReceived = parseFloat(cashReceived) || 0;
+    let finalCashReceived = paidAmount;
     let changeGiven = 0;
 
     if (paymentType === 'credit') {
@@ -124,11 +159,23 @@ router.post('/checkout', async (req, res) => {
     }
 
     const invoiceNo = await generateInvoiceNo();
+    for (const item of saleItems) {
+      const result = await Product.updateOne(
+        { _id: item.product, archivedAt: null, stock: { $gte: item.quantity } },
+        { $inc: { stock: -item.quantity } }
+      );
+      if (result.modifiedCount !== 1) {
+        const error = new Error(`Stock changed for "${item.name}". Please refresh the cart and try again.`);
+        error.status = 409;
+        throw error;
+      }
+      reservedStock.push(item);
+    }
     const sale = new Sale({
       invoiceNo,
       items: saleItems,
       subtotal,
-      orderDiscount,
+      orderDiscount: discountAmount,
       grandTotal,
       paymentType,
       borrower: borrower ? borrower._id : null,
@@ -140,16 +187,27 @@ router.post('/checkout', async (req, res) => {
     });
 
     await sale.save();
+    savedSale = sale;
 
     // If credit customer and there's a credit balance or debt update
     if (paymentType === 'credit' && borrower) {
       const balanceBefore = borrower.currentBalance;
       const balanceAfter = balanceBefore + creditAmount;
 
-      borrower.currentBalance = balanceAfter;
-      borrower.totalCreditGiven += grandTotal;
-      borrower.totalPaid += Math.min(grandTotal, finalCashReceived);
-      await borrower.save();
+      updatedBorrower = await Borrower.findOneAndUpdate(
+        { _id: borrower._id, currentBalance: balanceBefore },
+        { $inc: {
+          currentBalance: creditAmount,
+          totalCreditGiven: grandTotal,
+          totalPaid: Math.min(grandTotal, finalCashReceived)
+        } },
+        { new: true }
+      );
+      if (!updatedBorrower) {
+        const error = new Error('Borrower balance changed. Please refresh and try again.');
+        error.status = 409;
+        throw error;
+      }
 
       // Record transaction ledger entry
       if (creditAmount > 0) {
@@ -166,19 +224,31 @@ router.post('/checkout', async (req, res) => {
             : `Credit sale (Invoice #${invoiceNo}) - Full bill charged to account`
         });
         await loanTx.save();
+        savedLoanTx = loanTx;
       }
-    }
-
-    // Deduct stock using $inc (MongoDB handles decimals natively)
-    for (const item of saleItems) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: -item.quantity }
-      });
     }
 
     res.status(201).json(sale);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    // Standalone MongoDB has no multi-document transactions. Roll back any
+    // completed steps when a request fails; a replica set is needed for crash safety.
+    try {
+      if (savedLoanTx) await LoanTransaction.findByIdAndDelete(savedLoanTx._id);
+      if (updatedBorrower) {
+        await Borrower.findByIdAndUpdate(updatedBorrower._id, { $inc: {
+          currentBalance: -(savedSale.creditAmount || 0),
+          totalCreditGiven: -savedSale.grandTotal,
+          totalPaid: -Math.min(savedSale.grandTotal, savedSale.cashReceived)
+        } });
+      }
+      if (savedSale) await Sale.findByIdAndDelete(savedSale._id);
+      for (const item of reservedStock) {
+        await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.quantity } });
+      }
+    } catch (rollbackError) {
+      console.error('Checkout rollback failed:', rollbackError);
+    }
+    res.status(error.status || (error.code === 11000 ? 409 : 500)).json({ error: error.message });
   }
 });
 
@@ -236,47 +306,109 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/sales/:id — delete a sale/invoice and reverse any credit
-router.delete('/:id', async (req, res) => {
+// POST /api/sales/:id/void — keep the invoice and record its reversal
+router.post('/:id/void', async (req, res) => {
+  let claimedSale = null;
+  const restoredStock = [];
+  let reversedBorrower = null;
+  let adjustment = null;
   try {
     const sale = await Sale.findById(req.params.id);
     if (!sale) {
       return res.status(404).json({ error: 'Invoice not found' });
     }
-
-    // If it was a credit sale with a borrower, reverse the borrower's balance & stats
-    if (sale.paymentType === 'credit' && sale.borrower) {
-      const borrower = await Borrower.findById(sale.borrower);
-      if (borrower) {
-        const balanceBefore = borrower.currentBalance;
-        const newBalance = Math.max(0, balanceBefore - (sale.creditAmount || 0));
-        borrower.currentBalance = newBalance;
-        borrower.totalCreditGiven = Math.max(0, borrower.totalCreditGiven - sale.grandTotal);
-        borrower.totalPaid = Math.max(0, borrower.totalPaid - (sale.cashReceived || 0));
-        await borrower.save();
-
-        // Record reversal transaction
-        if (sale.creditAmount > 0) {
-          const revertTx = new LoanTransaction({
-            borrower: borrower._id,
-            type: 'adjustment',
-            amount: sale.creditAmount,
-            balanceBefore,
-            balanceAfter: newBalance,
-            notes: `Invoice #${sale.invoiceNo} deleted — credit debt reversed`
-          });
-          await revertTx.save();
-        }
+    if (sale.voidedAt || sale.voiding) {
+      return res.status(409).json({ error: 'Invoice is already voided or being voided' });
+    }
+    for (const item of sale.items) {
+      if (!await Product.exists({ _id: item.product })) {
+        return res.status(409).json({ error: `Cannot restore stock: product "${item.name}" no longer exists` });
       }
-      // Remove original transaction linked to this sale
-      await LoanTransaction.deleteMany({ sale: sale._id });
     }
 
-    await Sale.findByIdAndDelete(req.params.id);
-    res.json({ message: 'Invoice deleted successfully', invoiceNo: sale.invoiceNo });
+    let borrower = null;
+    if (sale.paymentType === 'credit' && sale.borrower) {
+      borrower = await Borrower.findById(sale.borrower);
+      if (!borrower) return res.status(409).json({ error: 'Borrower profile no longer exists' });
+      const laterEntry = await LoanTransaction.exists({
+        borrower: borrower._id, sale: { $ne: sale._id }, createdAt: { $gt: sale.createdAt }
+      });
+      if (laterEntry || borrower.currentBalance < sale.creditAmount) {
+        return res.status(409).json({
+          error: 'Cannot safely void this credit invoice after later borrower transactions. Review the ledger first.'
+        });
+      }
+    }
+
+    claimedSale = await Sale.findOneAndUpdate(
+      { _id: sale._id, voidedAt: null, voiding: { $ne: true } },
+      { $set: { voiding: true } }, { new: true }
+    );
+    if (!claimedSale) return res.status(409).json({ error: 'Invoice is already being voided' });
+
+    for (const item of sale.items) {
+      const result = await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } });
+      if (result.modifiedCount !== 1) throw new Error(`Could not restore stock for "${item.name}"`);
+      restoredStock.push(item);
+    }
+
+    if (borrower) {
+      reversedBorrower = await Borrower.findOneAndUpdate(
+        { _id: borrower._id, currentBalance: borrower.currentBalance },
+        { $inc: {
+          currentBalance: -sale.creditAmount,
+          totalCreditGiven: -sale.grandTotal,
+          totalPaid: -Math.min(sale.grandTotal, sale.cashReceived)
+        } }, { new: true }
+      );
+      if (!reversedBorrower) {
+        const error = new Error('Borrower balance changed. Retry after reviewing the ledger.');
+        error.status = 409;
+        throw error;
+      }
+      if (sale.creditAmount > 0) {
+        adjustment = await LoanTransaction.create({
+          borrower: borrower._id, type: 'adjustment', amount: sale.creditAmount,
+          balanceBefore: borrower.currentBalance,
+          balanceAfter: borrower.currentBalance - sale.creditAmount,
+          sale: sale._id, invoiceNo: sale.invoiceNo,
+          notes: `Invoice #${sale.invoiceNo} voided — credit reversed`
+        });
+      }
+    }
+
+    const updated = await Sale.findByIdAndUpdate(sale._id, {
+      $set: {
+        voidedAt: new Date(),
+        voidReason: String(req.body?.reason || 'Voided by cashier').trim().slice(0, 500),
+        voiding: false
+      }
+    }, { new: true });
+    if (!updated) throw new Error('Invoice could not be marked as voided');
+    res.json(updated);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    if (claimedSale) {
+      try {
+        if (adjustment) await LoanTransaction.findByIdAndDelete(adjustment._id);
+        if (reversedBorrower) await Borrower.findByIdAndUpdate(reversedBorrower._id, { $inc: {
+          currentBalance: claimedSale.creditAmount,
+          totalCreditGiven: claimedSale.grandTotal,
+          totalPaid: Math.min(claimedSale.grandTotal, claimedSale.cashReceived)
+        } });
+        for (const item of restoredStock) {
+          await Product.findByIdAndUpdate(item.product, { $inc: { stock: -item.quantity } });
+        }
+        await Sale.findByIdAndUpdate(claimedSale._id, { $set: { voiding: false } });
+      } catch (rollbackError) {
+        console.error('Invoice void rollback failed:', rollbackError);
+      }
+    }
+    res.status(error.status || 500).json({ error: error.message });
   }
+});
+
+router.delete('/:id', (req, res) => {
+  res.status(405).json({ error: 'Invoices must be voided, not deleted' });
 });
 
 module.exports = router;

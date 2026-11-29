@@ -1,14 +1,17 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { startServer } = require('../server/index');
+const { pathToFileURL } = require('node:url');
+const { startServer, getApiToken } = require('../server/index');
 const { printReceipt } = require('./printer');
 
 let mainWindow;
+let serverStartPromise;
 const isDev = !app.isPackaged;
 
 async function createWindow() {
   // Start Express server first
-  await startServer();
+  if (!serverStartPromise) serverStartPromise = startServer();
+  await serverStartPromise;
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -26,6 +29,14 @@ async function createWindow() {
     autoHideMenuBar: true,
     show: false
   });
+
+  const allowedPage = isDev
+    ? 'http://localhost:5173/'
+    : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(allowedPage)) event.preventDefault();
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   // Load React app
   if (isDev) {
@@ -46,6 +57,12 @@ async function createWindow() {
 }
 
 // IPC Handlers
+ipcMain.handle('get-api-token', (event) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
+    throw new Error('Unauthorized renderer');
+  }
+  return getApiToken();
+});
 ipcMain.handle('print-receipt', async (event, saleData) => {
   try {
     await printReceipt(saleData);

@@ -7,6 +7,7 @@ const saleItemSchema = new mongoose.Schema({
     required: true
   },
   name: { type: String, required: true },
+  sinhalaName: { type: String, default: '' },
   barcode: { type: String, default: '' },
   quantity: { type: Number, required: true, min: 0.001 },
   unitPrice: { type: Number, required: true, min: 0 },
@@ -70,7 +71,10 @@ const saleSchema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: 0
-  }
+  },
+  voiding: { type: Boolean, default: false },
+  voidedAt: { type: Date, default: null },
+  voidReason: { type: String, default: '' }
 }, {
   timestamps: true
 });

@@ -1,11 +1,18 @@
 import axios from 'axios';
 
-const API_BASE = 'http://localhost:3001/api';
+const API_BASE = 'http://127.0.0.1:3001/api';
 
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 10000,
   headers: { 'Content-Type': 'application/json' }
+});
+
+api.interceptors.request.use(async (config) => {
+  if (window.electronAPI?.getApiToken) {
+    config.headers['X-POS-API-Token'] = await window.electronAPI.getApiToken();
+  }
+  return config;
 });
 
 // Products API
@@ -25,7 +32,7 @@ export const salesAPI = {
   checkout: (data) => api.post('/sales/checkout', data),
   getAll: (params) => api.get('/sales', { params }),
   getById: (id) => api.get(`/sales/${id}`),
-  delete: (id) => api.delete(`/sales/${id}`)
+  void: (id, reason) => api.post(`/sales/${id}/void`, { reason })
 };
 
 // Settings API

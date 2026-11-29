@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import Sidebar from './components/Layout/Sidebar';
 import Topbar from './components/Layout/Topbar';
@@ -20,20 +20,8 @@ const pageTitles = {
 };
 
 export default function App() {
-  const [currentPath, setCurrentPath] = React.useState(window.location.pathname);
-
-  React.useEffect(() => {
-    const handlePopState = () => setCurrentPath(window.location.pathname);
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  // Listen for route changes
-  React.useEffect(() => {
-    setCurrentPath(window.location.pathname);
-  });
-
-  const title = pageTitles[currentPath] || 'Dashboard';
+  const { pathname } = useLocation();
+  const title = pageTitles[pathname] || 'Dashboard';
 
   return (
     <>

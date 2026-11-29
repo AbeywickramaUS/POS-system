@@ -6,10 +6,14 @@ import { settingsAPI } from '../../utils/api';
 export default function SettingsPage() {
   const [form, setForm] = React.useState({
     shopName: '',
+    shopNameSinhala: '',
     telephone: '',
     address: '',
+    addressSinhala: '',
     receiptFooter: '',
-    printerName: ''
+    receiptFooterSinhala: '',
+    printerName: '',
+    paperWidth: 80
   });
   const [printers, setPrinters] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
@@ -26,10 +30,14 @@ export default function SettingsPage() {
       const { data } = await settingsAPI.get();
       setForm({
         shopName: data.shopName || '',
+        shopNameSinhala: data.shopNameSinhala || '',
         telephone: data.telephone || '',
         address: data.address || '',
+        addressSinhala: data.addressSinhala || '',
         receiptFooter: data.receiptFooter || '',
-        printerName: data.printerName || ''
+        receiptFooterSinhala: data.receiptFooterSinhala || '',
+        printerName: data.printerName || '',
+        paperWidth: data.paperWidth === 58 ? 58 : 80
       });
     } catch (err) {
       toast.error('Failed to load settings');
@@ -82,8 +90,8 @@ export default function SettingsPage() {
       const testSale = {
         invoiceNo: 'TEST-RECEIPT',
         items: [
-          { name: 'Test Item 1', quantity: 2, unitPrice: 100.00, discount: 0, lineTotal: 200.00 },
-          { name: 'Test Item 2', quantity: 1, unitPrice: 550.00, discount: 50, lineTotal: 500.00 }
+          { name: 'Test Item 1', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 1', quantity: 2, unitPrice: 100.00, discount: 0, lineTotal: 200.00 },
+          { name: 'Test Item 2', sinhalaName: 'පරීක්ෂණ භාණ්ඩය 2', quantity: 1, unitPrice: 550.00, discount: 50, lineTotal: 500.00 }
         ],
         subtotal: 700.00,
         orderDiscount: 0,
@@ -136,6 +144,12 @@ export default function SettingsPage() {
             </div>
 
             <div className="form-group">
+              <label className="form-label">Sinhala Shop Name (for receipt)</label>
+              <input type="text" lang="si" name="shopNameSinhala" className="form-input"
+                value={form.shopNameSinhala} onChange={handleChange} />
+            </div>
+
+            <div className="form-group">
               <label className="form-label">Telephone Numbers</label>
               <input
                 type="text"
@@ -160,6 +174,12 @@ export default function SettingsPage() {
             </div>
 
             <div className="form-group">
+              <label className="form-label">Sinhala Address (for receipt)</label>
+              <textarea lang="si" name="addressSinhala" className="form-textarea"
+                value={form.addressSinhala} onChange={handleChange} rows={3} />
+            </div>
+
+            <div className="form-group">
               <label className="form-label">Receipt Footer Message</label>
               <input
                 type="text"
@@ -170,11 +190,26 @@ export default function SettingsPage() {
                 placeholder="e.g. Thank you for shopping with us!"
               />
             </div>
+
+            <div className="form-group">
+              <label className="form-label">Sinhala Receipt Footer</label>
+              <input type="text" lang="si" name="receiptFooterSinhala" className="form-input"
+                value={form.receiptFooterSinhala} onChange={handleChange} />
+            </div>
           </div>
 
           {/* Printer Settings */}
           <div className="settings-section">
             <h3><FiPrinter /> Printer Settings</h3>
+
+            <div className="form-group">
+              <label className="form-label">Receipt Paper Width</label>
+              <select name="paperWidth" className="form-select" value={form.paperWidth}
+                onChange={(e) => setForm(prev => ({ ...prev, paperWidth: Number(e.target.value) }))}>
+                <option value={80}>80 mm (standard shop receipt)</option>
+                <option value={58}>58 mm (small receipt printer)</option>
+              </select>
+            </div>
 
             <div className="form-group">
               <label className="form-label">Thermal Printer</label>
@@ -231,7 +266,7 @@ export default function SettingsPage() {
               border: '1px solid var(--border-color)',
               borderRadius: 'var(--radius-md)',
               padding: 20,
-              fontFamily: 'monospace',
+              fontFamily: 'Nirmala UI, Iskoola Pota, sans-serif',
               fontSize: 11,
               lineHeight: 1.6,
               color: 'var(--text-secondary)',
@@ -242,22 +277,22 @@ export default function SettingsPage() {
                   {'='.repeat(34)}
                 </div>
                 <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {form.shopName || 'Shop Name'}
+                  {form.shopNameSinhala || 'වෙළඳසැලේ නම'}
                 </div>
-                <div>{form.address || 'Shop Address'}</div>
-                <div>Tel: {form.telephone || 'Phone Numbers'}</div>
+                <div>{form.addressSinhala || 'වෙළඳසැලේ ලිපිනය'}</div>
+                <div>දුරකථන: {form.telephone || '—'}</div>
                 <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
                   {'='.repeat(34)}
                 </div>
               </div>
               <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                {`Invoice: INV-XXXXXXXX-0001\nDate: ${new Date().toLocaleDateString('en-GB')}\n\nItem           Qty  Price  Total\n${'─'.repeat(34)}\nSample Item      2   100   200.00\n${'─'.repeat(34)}\nGRAND TOTAL:             200.00\n\nCash:                    500.00\nChange:                  300.00`}
+                {`බිල් අංකය: INV-XXXXXXXX-0001\nදිනය: ${new Date().toLocaleDateString('si-LK')}\n\nභාණ්ඩය: සාම්පල භාණ්ඩය\nප්‍රමාණය: 2 × රු. 100.00 = රු. 200.00\nමුළු මුදල: රු. 200.00\nගෙවූ මුදල: රු. 500.00\nඉතිරි මුදල: රු. 300.00`}
               </div>
               <div style={{ textAlign: 'center', marginTop: 8 }}>
                 <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
                   {'='.repeat(34)}
                 </div>
-                <div>{form.receiptFooter || 'Thank you!'}</div>
+                <div>{form.receiptFooterSinhala || 'ස්තුතියි!'}</div>
                 <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--text-primary)' }}>
                   {'='.repeat(34)}
                 </div>

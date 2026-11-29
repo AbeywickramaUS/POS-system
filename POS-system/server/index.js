@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
 const connectDB = require('./db');
 const seedDatabase = require('./seed');
 
@@ -12,9 +13,27 @@ const borrowersRouter = require('./routes/borrowers');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const apiToken = randomBytes(32).toString('hex');
+const allowedBrowserOrigins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173']);
+
+const validToken = (candidate) => {
+  if (typeof candidate !== 'string' || candidate.length !== apiToken.length) return false;
+  return timingSafeEqual(Buffer.from(candidate), Buffer.from(apiToken));
+};
 
 // Middleware
-app.use(cors());
+app.use('/api', (req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && !allowedBrowserOrigins.has(origin) && origin !== 'null') {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  if (req.method !== 'OPTIONS' && req.path !== '/health' &&
+      !allowedBrowserOrigins.has(origin) && !validToken(req.get('X-POS-API-Token'))) {
+    return res.status(403).json({ error: 'Local app access required' });
+  }
+  next();
+});
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedBrowserOrigins.has(origin) || origin === 'null') }));
 app.use(express.json({ limit: '10mb' }));
 
 // API Routes
@@ -34,14 +53,22 @@ const startServer = async () => {
   await connectDB();
   await seedDatabase();
 
-  app.listen(PORT, () => {
-    console.log(`🚀 POS API Server running on http://localhost:${PORT}`);
+  return new Promise((resolve, reject) => {
+    const server = app.listen(PORT, '127.0.0.1');
+    server.once('error', reject);
+    server.once('listening', () => {
+      console.log(`🚀 POS API Server running on http://127.0.0.1:${PORT}`);
+      resolve(server);
+    });
   });
 };
 
 // If run directly (not imported by Electron main)
 if (require.main === module) {
-  startServer();
+  startServer().catch((error) => {
+    console.error('POS API failed to start:', error);
+    process.exit(1);
+  });
 }
 
-module.exports = { app, startServer };
+module.exports = { app, startServer, getApiToken: () => apiToken };

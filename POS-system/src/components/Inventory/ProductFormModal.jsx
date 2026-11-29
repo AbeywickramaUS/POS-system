@@ -6,6 +6,7 @@ const DECIMAL_UNITS = ['kg', 'g', 'litre', 'ml', 'lb'];
 
 const defaultForm = () => ({
   name: '',
+  sinhalaName: '',
   barcode: '',
   category: '',
   costPrice: '',
@@ -31,6 +32,7 @@ export default function ProductFormModal({ product, categories, prefillBarcode, 
     if (product) {
       setForm({
         name: product.name || '',
+        sinhalaName: product.sinhalaName || '',
         barcode: product.barcode || '',
         category: product.category || '',
         costPrice: product.costPrice?.toString() || '',
@@ -77,6 +79,7 @@ export default function ProductFormModal({ product, categories, prefillBarcode, 
     try {
       await onSave({
         name: form.name.trim(),
+        sinhalaName: form.sinhalaName.trim(),
         barcode: form.barcode.trim() || undefined,
         category: form.category.trim() || 'General',
         costPrice: parseFloat(form.costPrice),
@@ -110,6 +113,13 @@ export default function ProductFormModal({ product, categories, prefillBarcode, 
               <input ref={nameRef} type="text" name="name" className="form-input"
                 placeholder="e.g. Basmati Rice" value={form.name} onChange={handleChange} />
               {errors.name && <div className="form-error">{errors.name}</div>}
+            </div>
+
+            {/* Barcode + Category */}
+            <div className="form-group">
+              <label className="form-label">Sinhala Name (for receipt)</label>
+              <input type="text" name="sinhalaName" className="form-input"
+                lang="si" placeholder="භාණ්ඩයේ සිංහල නම" value={form.sinhalaName} onChange={handleChange} />
             </div>
 
             {/* Barcode + Category */}

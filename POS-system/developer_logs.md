@@ -294,3 +294,71 @@ Full browser-automated test performed:
    - Invoice detail modal shows Customer Type, Upfront Paid, and Debt Added.
 7. **Reversal on Invoice Deletion**:
    - Deleting a credit invoice automatically reverses the debtor's balance and creates an adjustment entry in their ledger.
+
+---
+
+## Log Entry #8 — MongoDB Setup & First Dev Environment Run
+**Date:** 2026-11-26
+**Phase:** Environment Setup & First Run
+
+### Context
+Running the project for the first time on a new machine. MongoDB was not installed — `mongod` was not found in PATH, and no MongoDB Windows service was present.
+
+### Steps Performed
+
+#### 1. MongoDB Installation (Portable / Zip Method)
+- User provided: `mongodb-windows-x86_64-9.0.8.zip` (MongoDB Community Server 9.0.8, Windows x86_64)
+- Verified zip contents — confirmed `mongod.exe` present at `bin/mongod.exe`
+- Extracted to: `C:\mongodb\mongodb-win32-x86_64-windows-9.0.8\`
+- Created data directory: `C:\mongodb\data\db`
+- Created log directory: `C:\mongodb\logs\`
+
+#### 2. Starting MongoDB
+- Started `mongod.exe` as a background (hidden) Windows process:
+  ```
+  C:\mongodb\mongodb-win32-x86_64-windows-9.0.8\bin\mongod.exe
+    --dbpath C:\mongodb\data\db
+    --logpath C:\mongodb\logs\mongod.log
+    --logappend
+  ```
+- Confirmed listening on `127.0.0.1:27017`
+- MongoDB log file: `C:\mongodb\logs\mongod.log`
+
+#### 3. POS Dev Server Started
+- Ran `npm run dev` from `d:\sheha\POS system\POS-system\`
+- This runs concurrently:
+  - `[0] node server/index.js` → Express API on **http://localhost:3001**
+  - `[1] vite` → React frontend on **http://localhost:5173**
+- MongoDB connection established (8 active connections confirmed via `netstat`)
+- Database seeded with default shop settings (Abeywickrama Super Mart)
+
+### Runtime Status (Verified)
+| Service | Address | Status |
+|---------|---------|--------|
+| MongoDB | `127.0.0.1:27017` | ✅ Running |
+| Express API | `0.0.0.0:3001` | ✅ Running |
+| Vite (React) | `localhost:5173` | ✅ Ready |
+
+### How to Restart MongoDB (Next Session)
+> MongoDB is installed as a **portable zip** (not a Windows service), so it must be started manually each session.
+
+```powershell
+# Run in PowerShell (Admin) each time before starting the POS app:
+C:\mongodb\mongodb-win32-x86_64-windows-9.0.8\bin\mongod.exe --dbpath C:\mongodb\data\db --logpath C:\mongodb\logs\mongod.log --logappend
+```
+
+Then in a second terminal:
+```bash
+cd "d:\sheha\POS system\POS-system"
+npm run dev
+```
+
+App accessible at: **http://localhost:5173**
+
+### Known Limitations / Next Steps
+- MongoDB runs as a portable process — consider installing it as a Windows Service for auto-start on boot
+- Electron desktop wrapper (`npm run electron:dev`) not yet tested on this machine
+- `electron-builder` packaging not yet configured (no `.exe` installer)
+
+### Status
+✅ Log Entry #8 complete — dev environment fully operational on 2026-11-26

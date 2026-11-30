@@ -46,12 +46,11 @@ public static class ThermalReceipt {
                 using (var font = new Font(line.logo ? "Arial" : "Nirmala UI", Math.Max(12,line.size), line.bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel)) {
                     int contentWidth = width - 24;
                     int cellWidth = line.cells == null ? contentWidth : contentWidth / line.cells.Length;
-                    int logoWidth = 72; // 9 mm at 203 dpi
+                    int logoWidth = 88; // 11 mm at 203 dpi
                     int logoHeight = logo.Height * logoWidth / logo.Width;
                     int h = 5;
                     if (line.rule) h = 12;
-                    else if (line.logo) h = logoHeight + 1 + (int)Math.Ceiling(
-                        measure.MeasureString(line.text,font,contentWidth,format).Height);
+                    else if (line.logo) h = logoHeight;
                     else foreach (var text in line.cells ?? new string[]{line.text}) {
                         h = Math.Max(h, 3 + (int)Math.Ceiling(measure.MeasureString(text,font,cellWidth-4,format).Height));
                     }
@@ -62,9 +61,13 @@ public static class ThermalReceipt {
                             if (line.rule) g.DrawLine(Pens.Black,12,7,width-13,7);
                             else if (line.logo) {
                                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                                g.DrawImage(logo,(width-logoWidth)/2,0,logoWidth,logoHeight);
-                                using (var titleFormat = new StringFormat { Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Near }) {
-                                    g.DrawString(line.text,font,Brushes.Black,new RectangleF(12,logoHeight+1,contentWidth,h-logoHeight-1),titleFormat);
+                                g.DrawImage(logo,12,0,logoWidth,logoHeight);
+                                int titleWidth = contentWidth-logoWidth-10;
+                                SizeF natural = measure.MeasureString(line.text,font);
+                                float titleSize = font.Size * Math.Min(1f,Math.Min(titleWidth/Math.Max(1f,natural.Width),h/Math.Max(1f,natural.Height)));
+                                using (var titleFont = new Font(font.FontFamily,titleSize,font.Style,GraphicsUnit.Pixel))
+                                using (var titleFormat = new StringFormat { Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Center, FormatFlags=StringFormatFlags.NoWrap }) {
+                                    g.DrawString(line.text,titleFont,Brushes.Black,new RectangleF(12+logoWidth+10,0,titleWidth,h),titleFormat);
                                 }
                             } else {
                                 var cells = line.cells ?? new string[]{line.text};

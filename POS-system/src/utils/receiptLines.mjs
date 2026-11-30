@@ -1,7 +1,7 @@
 const amount = value => Number(value || 0).toFixed(2);
 
 export function receiptLines({sale,settings}) {
-  const lines = [{logo:true, text:settings.shopName || '', size:44, bold:true}];
+  const lines = [{logo:true, text:(settings.shopName || '').trim().replace(/\s+(Mart)$/i, '\n$1'), size:44, bold:true}];
   const add = (text,size=23,bold=false,left=false) => text && lines.push({text:String(text),size,bold,left});
   const row = (cells,size=23,bold=false) => lines.push({cells,size,bold});
   const rule = () => lines.push({rule:true});
@@ -25,7 +25,7 @@ export function receiptLines({sale,settings}) {
   }
   row(['මුළු එකතුව',amount(sale.grandTotal)],32,true);
   row(['ගෙවූ මුදල',amount(sale.cashReceived)]);
-  if(sale.paymentType==='credit') row(['ණය මුදල',amount(sale.creditAmount)]);
+  if(sale.paymentType==='credit') row(['ණය මුදල',amount(sale.creditAmount)],23,true);
   if(sale.paymentType!=='credit' || sale.changeGiven>0) row(['ඉතිරි මුදල',amount(sale.changeGiven)]);
   row(['භාණ්ඩ වර්ග',String(sale.items.length)]);
   if(savings>0) row(['ඔබේ ඉතිරිය',amount(savings)],24,true);

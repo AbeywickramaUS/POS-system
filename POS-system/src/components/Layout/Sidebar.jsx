@@ -24,7 +24,7 @@ export default function Sidebar() {
   };
 
   const navItems = [
-    { path: '/', label: 'Dashboard', icon: <FiGrid /> },
+    { path: '/dashboard', label: 'Dashboard', icon: <FiGrid /> },
     { path: '/sales', label: 'Sales Terminal', icon: <FiShoppingCart /> },
     { path: '/inventory', label: 'Inventory', icon: <FiPackage />, badge: lowStockCount > 0 ? lowStockCount : null },
     { path: '/invoices', label: 'Invoices', icon: <FiFileText /> },
@@ -52,7 +52,7 @@ export default function Sidebar() {
             className={({ isActive }) =>
               `sidebar-nav-item ${isActive ? 'active' : ''}`
             }
-            end={item.path === '/'}
+            end
           >
             <span className="icon">{item.icon}</span>
             {item.label}

@@ -1,3 +1,5 @@
+import CheckoutAmount from './CheckoutAmount';
+import CheckoutLabel from './CheckoutLabel';
 import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
 import {
@@ -178,7 +180,7 @@ export default function SalesPage() {
 
   const addToCart = (product) => {
     if (product.stock <= 0) {
-      toast.warning(`"${product.name}" is out of stock`);
+      toast.error(`"${product.name}" is out of stock`);
       return;
     }
     setCart(prev => {
@@ -188,7 +190,7 @@ export default function SalesPage() {
         const newRaw = String(parseFloat(existing.sellQtyRaw || 0) + 1);
         const newBase = parseFloat(newRaw) * existing.factor;
         if (newBase > existing.maxStock) {
-          toast.warning(`Only ${existing.maxStock} ${existing.baseUnit} available`);
+          toast.error(`Only ${existing.maxStock} ${existing.baseUnit} available`);
           return prev;
         }
         return prev.map(i =>
@@ -232,7 +234,7 @@ export default function SalesPage() {
       }
       const base = Math.round(raw * item.factor * 1000) / 1000;
       if (base > item.maxStock) {
-        toast.warning(`Only ${item.maxStock} ${item.baseUnit} available`);
+        toast.error(`Only ${item.maxStock} ${item.baseUnit} available`);
         return { ...item, sellQtyRaw: String(Math.round(item.maxStock / item.factor * 1000) / 1000) };
       }
       return item;
@@ -247,7 +249,7 @@ export default function SalesPage() {
       const next = Math.round(Math.max(0.001, current + direction * step) * 1000) / 1000;
       const base = Math.round(next * item.factor * 1000) / 1000;
       if (base > item.maxStock) {
-        toast.warning(`Only ${item.maxStock} ${item.baseUnit} available`);
+        toast.error(`Only ${item.maxStock} ${item.baseUnit} available`);
         return item;
       }
       return { ...item, sellQtyRaw: String(next) };
@@ -291,6 +293,10 @@ export default function SalesPage() {
     (selectedBorrower.currentBalance + creditOwed) > selectedBorrower.creditLimit;
 
   // Validation for checkout
+  const checkoutLabel = customerType === 'credit'
+    ? `Issue Credit Bill (Rs. ${creditOwed.toFixed(2)} on Credit)`
+    : 'Complete Cash Sale';
+
   const canCheckout = customerType === 'cash'
     ? (cart.length > 0 && cashNum >= grandTotal)
     : (cart.length > 0 && !!selectedBorrowerId && !exceedsCreditLimit);
@@ -589,7 +595,7 @@ export default function SalesPage() {
 
             <div className="checkout-row total">
               <label>Grand Total</label>
-              <span>Rs. {grandTotal.toFixed(2)}</span>
+              <CheckoutAmount amount={grandTotal} />
             </div>
 
             {/* ── CUSTOMER / PAYMENT MODE SELECTOR (Default: Cash) ── */}
@@ -708,8 +714,8 @@ export default function SalesPage() {
                 {/* Selected Borrower Details Card */}
                 {selectedBorrower && (
                   <div style={{
-                    background: 'rgba(79, 70, 229, 0.08)',
-                    border: '1px solid rgba(79, 70, 229, 0.25)',
+                    background: 'rgba(29, 78, 216, 0.08)',
+                    border: '1px solid rgba(29, 78, 216, 0.25)',
                     borderRadius: 'var(--radius-md)',
                     padding: '10px 12px',
                     marginBottom: 12,
@@ -784,17 +790,15 @@ export default function SalesPage() {
           {/* Checkout Button */}
           <button
             className={`btn ${customerType === 'credit' ? 'btn-primary' : 'btn-success'} btn-lg`}
+            aria-label={checkingOut ? 'Processing...' : checkoutLabel}
             onClick={handleCheckout}
             disabled={!canCheckout || checkingOut}
             style={{ width: '100%' }}
           >
             {checkingOut ? (
-              <><span className="loading-spinner" style={{ width: 16, height: 16 }}></span> Processing...</>
-            ) : customerType === 'credit' ? (
-              <><FiCreditCard /> Issue Credit Bill (Rs. {creditOwed.toFixed(2)} on Credit)</>
-            ) : (
-              <><FiCheckCircle /> Complete Cash Sale</>
-            )}
+              <span className="loading-spinner" style={{ width: 16, height: 16 }} />
+            ) : customerType === 'credit' ? <FiCreditCard /> : <FiCheckCircle />}
+            <CheckoutLabel processing={checkingOut} readyLabel={checkoutLabel} />
           </button>
 
           {lastSale && (
@@ -839,7 +843,7 @@ export default function SalesPage() {
           }}>
             <div style={{
               width: 64, height: 64, borderRadius: '50%',
-              background: lastSale.paymentType === 'credit' ? 'rgba(79, 70, 229, 0.15)' : 'var(--success-bg)',
+              background: lastSale.paymentType === 'credit' ? 'rgba(29, 78, 216, 0.15)' : 'var(--success-bg)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               margin: '0 auto 20px', fontSize: 32,
               color: lastSale.paymentType === 'credit' ? 'var(--accent-primary)' : 'var(--success)'
@@ -855,7 +859,7 @@ export default function SalesPage() {
 
             {lastSale.paymentType === 'credit' ? (
               <div style={{
-                background: 'rgba(79, 70, 229, 0.08)',
+                background: 'rgba(29, 78, 216, 0.08)',
                 padding: '12px 16px',
                 borderRadius: 'var(--radius-md)',
                 marginTop: 10,

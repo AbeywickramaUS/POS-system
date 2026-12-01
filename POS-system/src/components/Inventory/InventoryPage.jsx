@@ -227,10 +227,10 @@ export default function InventoryPage() {
           </select>
 
           <button
-            className={`btn btn-sm ${showLowStock ? 'btn-danger' : 'btn-secondary'}`}
+            className={`btn btn-sm ${showLowStock ? 'btn-danger' : 'btn-secondary text-danger'}`}
             onClick={() => { setShowLowStock(!showLowStock); setPage(1); }}
           >
-            ⚠️ Low Stock
+            ⚠ Low Stock
           </button>
         </div>
 
@@ -287,7 +287,7 @@ export default function InventoryPage() {
                     key={product._id}
                     id={`product-row-${product._id}`}
                     style={{
-                      background: isHighlighted ? 'rgba(79, 70, 229, 0.15)' : undefined,
+                      background: isHighlighted ? 'rgba(29, 78, 216, 0.15)' : undefined,
                       transition: 'background 0.4s ease',
                       boxShadow: isHighlighted ? 'inset 3px 0 0 var(--accent-primary)' : undefined
                     }}

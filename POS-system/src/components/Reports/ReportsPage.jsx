@@ -76,8 +76,8 @@ export default function ReportsPage() {
       {
         label: 'Revenue (Rs.)',
         data: chartData.map(d => d.total),
-        backgroundColor: 'rgba(79, 70, 229, 0.3)',
-        borderColor: '#4F46E5',
+        backgroundColor: 'rgba(29, 78, 216, 0.3)',
+        borderColor: '#1d4ed8',
         borderWidth: 2,
         borderRadius: 4,
         fill: true,
@@ -92,9 +92,9 @@ export default function ReportsPage() {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: '#1a1a2e',
-        titleColor: '#f1f5f9',
-        bodyColor: '#94a3b8',
+        backgroundColor: '#ffffff',
+        titleColor: '#172e4b',
+        bodyColor: '#415973',
         borderColor: 'rgba(148,163,184,0.12)',
         borderWidth: 1,
         padding: 12,
@@ -106,11 +106,11 @@ export default function ReportsPage() {
     },
     scales: {
       x: {
-        grid: { color: 'rgba(148,163,184,0.06)' },
+        grid: { color: 'rgba(100,125,155,0.18)' },
         ticks: { color: '#64748b', maxTicksLimit: 15, font: { size: 11 } }
       },
       y: {
-        grid: { color: 'rgba(148,163,184,0.06)' },
+        grid: { color: 'rgba(100,125,155,0.18)' },
         ticks: {
           color: '#64748b',
           font: { size: 11 },
@@ -165,12 +165,12 @@ export default function ReportsPage() {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon warning"><FiAlertTriangle /></div>
+          <div className={summary?.lowStockCount > 0 ? "stat-icon stock-alert" : "stat-icon products"}><FiAlertTriangle /></div>
           <div className="stat-info">
-            <h3 className={summary?.lowStockCount > 0 ? 'text-warning' : ''}>
+            <h3 className={summary?.lowStockCount > 0 ? 'text-danger' : ''}>
               {summary?.lowStockCount || 0}
             </h3>
-            <p>Low Stock Items</p>
+            <p className={summary?.lowStockCount > 0 ? "text-danger" : undefined}>Low Stock Items</p>
           </div>
         </div>
       </div>
@@ -239,8 +239,8 @@ export default function ReportsPage() {
         {/* Low Stock */}
         <div className="card">
           <div className="card-header">
-            <div className="card-title">
-              <FiAlertTriangle style={{ marginRight: 6, color: 'var(--warning)' }} />
+            <div className={lowStockProducts.length ? "card-title text-danger" : "card-title"}>
+              <FiAlertTriangle style={{ marginRight: 6, color: 'inherit' }} />
               Low Stock Alert
             </div>
           </div>
@@ -265,7 +265,7 @@ export default function ReportsPage() {
                       <td style={{ fontWeight: 500 }}>{product.name}</td>
                       <td className="text-center font-mono" style={{
                         fontWeight: 600,
-                        color: product.stock === 0 ? 'var(--danger)' : 'var(--warning)'
+                        color: 'var(--danger)'
                       }}>
                         {product.stock} {product.unit}
                       </td>

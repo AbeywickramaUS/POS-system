@@ -397,3 +397,7 @@ Product-name search starts after two characters. The first match is highlighted.
 ### Git status at log update
 
 On November 30, local `main` contained feature commit `99616d5`. GitHub `main` still pointed to `a191e46`. The conflict check found no divergence before the feature commit. The push remains pending because Windows denied Git Credential Manager access and the GitHub connector had no installation for this repository. The unused `server/receiptLines.cjs` remained untracked.
+
+## December 1, 2026 — POS interface updates
+
+Added the Open POS welcome button, checkout label and total animations, and reduced-motion support for page navigation and button presses. Updated the POS to a white and blue theme with red stock alerts. The production frontend build passed.

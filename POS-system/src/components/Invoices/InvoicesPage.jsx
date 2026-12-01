@@ -134,7 +134,7 @@ export default function InvoicesPage() {
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon items" style={{ background: 'rgba(168, 85, 247, 0.12)', color: '#A855F7' }}>
+          <div className="stat-icon items">
             <FiCalendar />
           </div>
           <div className="stat-info">

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
+import SpiderButton from './components/originkit/ui/spider-button';
 import Sidebar from './components/Layout/Sidebar';
 import Topbar from './components/Layout/Topbar';
 import ReportsPage from './components/Reports/ReportsPage';
@@ -11,7 +12,7 @@ import LoansPage from './components/Loans/LoansPage';
 import SettingsPage from './components/Settings/SettingsPage';
 
 const pageTitles = {
-  '/': 'Dashboard',
+  '/dashboard': 'Dashboard',
   '/sales': 'Sales Terminal',
   '/inventory': 'Inventory Management',
   '/invoices': 'Invoices',
@@ -21,8 +22,16 @@ const pageTitles = {
 
 export default function App() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const title = pageTitles[pathname] || 'Dashboard';
 
+  if (pathname === '/') {
+    return (
+      <main style={{ height: '100dvh', background: '#000' }}>
+        <SpiderButton label="Open POS" onClick={() => navigate('/dashboard')} />
+      </main>
+    );
+  }
   return (
     <>
       <div className="app-layout">
@@ -31,7 +40,7 @@ export default function App() {
           <Topbar title={title} />
           <div className="page-content">
             <Routes>
-              <Route path="/" element={<ReportsPage />} />
+              <Route path="/dashboard" element={<ReportsPage />} />
               <Route path="/sales" element={<SalesPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
@@ -49,7 +58,7 @@ export default function App() {
         newestOnTop
         closeOnClick
         pauseOnHover
-        theme="dark"
+        theme="light"
       />
     </>
   );

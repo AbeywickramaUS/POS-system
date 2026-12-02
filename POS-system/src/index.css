@@ -1179,6 +1179,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .backup-settings { margin-top: 24px; }
 .backup-settings p { margin: 0 0 12px; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.backup-guide { margin-top: 16px; }
+.backup-guide summary { cursor: pointer; font-weight: 600; }
+.backup-guide li { margin: 10px 0; }
+.backup-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--bg-secondary); border-radius: var(--radius-md); }
 
 .settings-section {
   background: var(--bg-card);

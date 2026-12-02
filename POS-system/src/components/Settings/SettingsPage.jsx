@@ -42,8 +42,17 @@ export default function SettingsPage({ theme, onThemeChange, onLogout }) {
   React.useEffect(() => {
     loadSettings();
     loadPrinters();
-    backupAPI.status().then(({ data }) => setBackupStatus(data)).catch(() => setBackupStatus({ setupError: 'Could not read backup status.' }));
+    loadBackupStatus();
   }, []);
+
+  const loadBackupStatus = async () => {
+    try {
+      const { data } = await backupAPI.status();
+      setBackupStatus(data);
+    } catch {
+      setBackupStatus({ setupError: 'Could not read backup status.' });
+    }
+  };
 
   const loadSettings = async () => {
     try {
@@ -318,10 +327,24 @@ export default function SettingsPage({ theme, onThemeChange, onLogout }) {
         {backupCheck && <p className={backupCheck.connected ? 'text-success' : 'text-danger'}>
           {backupCheck.connected ? `Connected now (checked ${new Date(backupCheck.checkedAt).toLocaleString()})` : `Connection failed: ${backupCheck.error}`}
         </p>}
-        <button type="button" className="btn btn-secondary" onClick={handleBackupCheck} disabled={!backupStatus?.configured || checkingBackup}>
-          <FiCheckCircle /> {checkingBackup ? 'Checking...' : 'Check Google Drive connection'}
-        </button>
+        <div className="backup-actions">
+          <button type="button" className="btn btn-secondary" onClick={handleBackupCheck} disabled={!backupStatus?.configured || checkingBackup}>
+            <FiCheckCircle /> {checkingBackup ? 'Checking...' : 'Check Google Drive connection'}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={loadBackupStatus}>Refresh backup status</button>
+        </div>
         <p className="text-muted" style={{ marginTop: 12, fontSize: 12 }}>Backups run at 9:00 PM after setup on this computer. The POS database stays local.</p>
+        <details className="backup-guide">
+          <summary>How to set up backup on this PC</summary>
+          <ol>
+            <li>Install MongoDB Database Tools (mongodump and mongorestore) and rclone on this computer.</li>
+            <li>Open PowerShell in the POS-system project folder. Run <code>rclone config</code>. Create a Google Drive remote, then a crypt remote named <code>posdrive-crypt</code> that points to a folder in that Drive. Sign in to Google when prompted. Save the crypt password, salt, and rclone configuration somewhere safe outside this PC.</li>
+            <li>In the same PowerShell window, run:</li>
+          </ol>
+          <pre>.\scripts\setup-backup.ps1 -Remote 'posdrive-crypt:pos-system-backups'</pre>
+          <p>After sales stop for the day, leave local MongoDB running and run <code>node .\server\backup.js</code> once. Refresh this status and confirm a verified upload time appears.</p>
+          <p>The scheduled backup needs this Windows user signed in. Keep the PC on at 9 PM, or Windows will run a missed task when available. Avoid sales while a backup is being made.</p>
+        </details>
       </section>
       <button type="button" className="btn btn-secondary" style={{ marginTop: 20 }} onClick={onLogout}>Sign out</button>
     </div>

@@ -25,6 +25,8 @@ Checkout, void, and borrower ledger changes use conditional updates and request-
 
 The POS continues to read and write its **local** MongoDB database. A separate Windows task makes a compressed MongoDB archive at **9:00 PM**, uploads it through an encrypted rclone remote, downloads the uploaded data for an integrity check, and keeps 30 days of dated copies. Settings shows the last verified upload and has a live **Check Google Drive connection** button. Google Drive is needed only during backup or that manual check.
 
+Settings also has an expandable **How to set up backup on this PC** guide and a **Refresh backup status** button.
+
 On the shop PC, install the matching [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/installation/installation-windows/) (`mongodump` and `mongorestore`) and [rclone](https://rclone.org/downloads/). Configure an rclone [Google Drive remote](https://rclone.org/drive/) and then an [rclone crypt remote](https://rclone.org/crypt/) pointing to a folder in that Drive. During rclone's one-time authorization, sign in to Google on that PC. **Never put a Google password, OAuth token, crypt password, or crypt salt in this repository.** Keep a secure copy of the rclone configuration and crypt password/salt away from the shop PC; they are required to recover data after disk loss.
 
 Run this once in PowerShell from the project directory, after both tools are installed and both rclone remotes exist:

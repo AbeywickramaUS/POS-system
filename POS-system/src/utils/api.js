@@ -33,6 +33,7 @@ export const productsAPI = {
   create: (data) => api.post('/products', data),
   update: (id, data) => api.put(`/products/${id}`, data),
   adjustStock: (id, adjustment) => api.patch(`/products/${id}/stock`, { adjustment }),
+  receive: (id, delivery) => api.post(`/products/${id}/receive`, delivery),
   delete: (id) => api.delete(`/products/${id}`)
 };
 

@@ -89,11 +89,11 @@ export default function LoansPage() {
     }
   };
 
-  const handleDeleteConfirm = async (force = false) => {
+  const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await borrowersAPI.delete(deleteTarget._id, { force });
+      await borrowersAPI.delete(deleteTarget._id);
       toast.success(`Borrower "${deleteTarget.name}" deleted`);
       setDeleteTarget(null);
       if (viewingBorrowerId === deleteTarget._id) {
@@ -491,7 +491,7 @@ export default function LoansPage() {
               <h2 style={{ fontSize: 18 }}>Delete Borrower Profile</h2>
             </div>
             <div className="modal-body">
-              <p>Are you sure you want to delete profile <strong>"{deleteTarget.name}"</strong>?</p>
+              <p>Delete <strong>"{deleteTarget.name}"</strong> only if it has no sales or payment history. For a former customer, set their status to inactive.</p>
               {deleteTarget.currentBalance > 0 && (
                 <div style={{
                   background: 'var(--danger-bg)',
@@ -513,7 +513,7 @@ export default function LoansPage() {
               </button>
               <button
                 className="btn btn-danger"
-                onClick={() => handleDeleteConfirm(deleteTarget.currentBalance > 0)}
+                onClick={handleDeleteConfirm}
                 disabled={deleting}
               >
                 {deleting ? 'Deleting...' : 'Confirm Delete'}

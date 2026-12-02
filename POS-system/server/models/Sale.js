@@ -13,7 +13,9 @@ const saleItemSchema = new mongoose.Schema({
   unit: { type: String, trim: true },
   unitPrice: { type: Number, required: true, min: 0 },
   discount: { type: Number, default: 0, min: 0 },
-  lineTotal: { type: Number, required: true }
+  lineTotal: { type: Number, required: true },
+  costTotal: { type: Number, default: null },
+  costAllocations: [{ batchId: mongoose.Schema.Types.ObjectId, quantity: Number, unitCost: Number }]
 }, { _id: false });
 
 const saleSchema = new mongoose.Schema({

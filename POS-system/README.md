@@ -19,6 +19,12 @@ Enter **Sinhala Receipt Name** when creating or editing each product. Existing p
 
 Invoice removal is now a void operation. Voided invoices remain visible and are excluded from reports. Stock is returned. A credit invoice with later borrower ledger activity cannot be automatically voided; review and correct that account manually.
 
+## Receiving stock with different purchase costs
+
+In Inventory, scan one packet's barcode to open **Receive stock**, then enter the number of units in that delivery, its cost per unit, and an optional expiry date. Identical packets share one product barcode and one selling price; they are not scanned individually to receive a delivery. New deliveries keep separate cost batches. Checkout deducts the oldest received stock first and records the actual allocated cost on each new invoice. Voiding a new invoice returns stock to its original batches. The **Last Cost** column shows only the most recent delivery cost; it is not the cost of every remaining unit.
+
+Existing inventory with no batch history is treated as opening stock at its currently saved cost when it is first sold, received, or edited. Earlier invoices have no saved purchase cost, so historical profit for dates containing those invoices is unavailable rather than recalculated using today's cost. Changing the shelf price does not change the cost of existing batches. Rotate physical stock to match the oldest-first deduction used by the software. An expiry date is recorded but does not yet block a sale or create an expiry alert.
+
 Checkout, void, and borrower ledger changes use conditional updates and request-level rollback on standalone MongoDB. A process crash during a multi-document operation can still leave partial changes. Full crash-safe atomicity requires MongoDB replica-set transactions; do not assume a standalone MongoDB server provides them.
 
 ## Nightly Google Drive backup (Windows)

@@ -5,6 +5,7 @@ const Product = require('../models/Product');
 const Borrower = require('../models/Borrower');
 const LoanTransaction = require('../models/LoanTransaction');
 const InvoiceCounter = require('../models/InvoiceCounter');
+const stockBatches = require('../inventoryBatches');
 
 // Helper: generate invoice number
 const generateInvoiceNo = async () => {
@@ -138,8 +139,8 @@ router.post('/checkout', async (req, res) => {
         return res.status(404).json({ error: 'Selected borrower profile not found' });
       }
 
-      if (borrower.status === 'blocked') {
-        return res.status(400).json({ error: `Borrower "${borrower.name}" account is blocked from taking credit.` });
+      if (borrower.status !== 'active') {
+        return res.status(400).json({ error: `Borrower "${borrower.name}" is not active for new credit sales.` });
       }
 
       // If customer made an upfront partial payment
@@ -170,15 +171,14 @@ router.post('/checkout', async (req, res) => {
 
     const invoiceNo = await generateInvoiceNo();
     for (const item of saleItems) {
-      const result = await Product.updateOne(
-        { _id: item.product, archivedAt: null, stock: { $gte: item.quantity } },
-        { $inc: { stock: -item.quantity } }
-      );
-      if (result.modifiedCount !== 1) {
+      const allocations = await stockBatches.reserve(item.product, item.quantity);
+      if (!allocations) {
         const error = new Error(`Stock changed for "${item.name}". Please refresh the cart and try again.`);
         error.status = 409;
         throw error;
       }
+      item.costAllocations = allocations;
+      item.costTotal = Math.round(allocations.reduce((sum, row) => sum + row.quantity * row.unitCost, 0) * 100) / 100;
       reservedStock.push(item);
     }
     const sale = new Sale({
@@ -254,7 +254,7 @@ router.post('/checkout', async (req, res) => {
       }
       if (savedSale) await Sale.findByIdAndDelete(savedSale._id);
       for (const item of reservedStock) {
-        await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.quantity } });
+        await stockBatches.restore(item.product, item.costAllocations, item.quantity);
       }
     } catch (rollbackError) {
       console.error('Checkout rollback failed:', rollbackError);
@@ -360,9 +360,8 @@ router.post('/:id/void', async (req, res) => {
     if (!claimedSale) return res.status(409).json({ error: 'Invoice is already being voided' });
 
     for (const item of sale.items) {
-      const result = await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } });
-      if (result.modifiedCount !== 1) throw new Error(`Could not restore stock for "${item.name}"`);
-      restoredStock.push(item);
+      const allocations = await stockBatches.restore(item.product, item.costAllocations, item.quantity);
+      restoredStock.push({ item, allocations });
     }
 
     if (borrower) {
@@ -408,8 +407,8 @@ router.post('/:id/void', async (req, res) => {
           totalCreditGiven: claimedSale.grandTotal,
           totalPaid: Math.min(claimedSale.grandTotal, claimedSale.cashReceived)
         } });
-        for (const item of restoredStock) {
-          await Product.findByIdAndUpdate(item.product, { $inc: { stock: -item.quantity } });
+        for (const { item, allocations } of restoredStock) {
+          await stockBatches.consumeAllocations(item.product, allocations);
         }
         await Sale.findByIdAndUpdate(claimedSale._id, { $set: { voiding: false } });
       } catch (rollbackError) {

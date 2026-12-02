@@ -70,7 +70,7 @@ router.get('/', async (req, res) => {
     const query = {};
 
     if (search.trim()) {
-      const regex = new RegExp(search.trim(), 'i');
+      const regex = new RegExp(String(search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       query.$or = [
         { name: regex },
         { phone: regex },
@@ -177,7 +177,11 @@ router.post('/', async (req, res) => {
         balanceAfter: initBal,
         notes: 'Initial opening credit balance'
       });
-      await transaction.save();
+      try { await transaction.save(); }
+      catch (error) {
+        await Borrower.findByIdAndDelete(borrower._id);
+        throw error;
+      }
     }
 
     res.status(201).json(borrower);
@@ -237,14 +241,14 @@ router.delete('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Borrower not found' });
     }
 
-    if (borrower.currentBalance > 0 && !req.query.force) {
+    if (borrower.currentBalance > 0) {
       return res.status(400).json({
-        error: `Cannot delete borrower with an outstanding debt of Rs. ${borrower.currentBalance.toFixed(2)}. Please settle the debt first or choose force delete.`
+        error: `Cannot delete borrower with an outstanding debt of Rs. ${borrower.currentBalance.toFixed(2)}. Set the profile to inactive instead.`
       });
     }
-
-    // Delete related loan transactions
-    await LoanTransaction.deleteMany({ borrower: borrower._id });
+    if (await LoanTransaction.exists({ borrower: borrower._id }) || await Sale.exists({ borrower: borrower._id })) {
+      return res.status(409).json({ error: 'This borrower has sales or ledger history. Set the profile to inactive instead of deleting it.' });
+    }
     await Borrower.findByIdAndDelete(req.params.id);
 
     res.json({ message: 'Borrower profile deleted successfully', id: req.params.id });

@@ -145,9 +145,8 @@ function CustomerCart({ id, cartsCanClose, lastSale, setLastSale, showSuccess, s
   const focusBarcode = () => setTimeout(() => barcodeRef.current?.focus(), 100);
 
   const findProducts = async query => {
-    // The inventory API accepts a regex. Treat the cashier's input as literal text.
-    const search = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const { data } = await productsAPI.getAll({ search, limit: 10 });
+    // The server treats search input as literal text.
+    const { data } = await productsAPI.getAll({ search: query, limit: 10 });
     return data.products;
   };
 

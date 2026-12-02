@@ -1,9 +1,10 @@
 import { useSearchParams } from 'react-router-dom';
 import React from 'react';
-import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiArrowUp, FiArrowDown, FiPackage } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiArrowDown, FiPackage } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { productsAPI } from '../../utils/api';
 import ProductFormModal from './ProductFormModal';
+import ReceiveStockModal from './ReceiveStockModal';
 
 export default function InventoryPage() {
   const [products, setProducts] = React.useState([]);
@@ -28,6 +29,7 @@ export default function InventoryPage() {
   // Modal state
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState(null);
+  const [receivingProduct, setReceivingProduct] = React.useState(null);
   const [deleteConfirm, setDeleteConfirm] = React.useState(null);
 
   // Barcode scan state
@@ -113,6 +115,18 @@ export default function InventoryPage() {
     }
   };
 
+  const handleReceiveStock = async delivery => {
+    try {
+      await productsAPI.receive(receivingProduct._id, delivery);
+      toast.success(`${delivery.quantity} ${receivingProduct.unit} received at Rs. ${delivery.costPrice.toFixed(2)} each`);
+      setReceivingProduct(null);
+      loadProducts();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Could not receive stock');
+      throw error;
+    }
+  };
+
   const handleSaveProduct = async (formData) => {
     try {
       if (editingProduct) {
@@ -140,8 +154,8 @@ export default function InventoryPage() {
 
     try {
       const { data: product } = await productsAPI.getByBarcode(barcode);
-      // Product found — highlight it in the table
-      toast.info(`Found: "${product.name}" — highlighted in the table`);
+      // One scan identifies the product; the delivery quantity is entered once.
+      setReceivingProduct(product);
       setHighlightId(product._id);
 
       // Scroll the row into view
@@ -182,7 +196,7 @@ export default function InventoryPage() {
           ref={barcodeRef}
           type="text"
           className="barcode-input"
-          placeholder="Scan barcode to find or add a new product..."
+          placeholder="Scan one barcode to receive stock, or add a new product..."
           value={barcodeInput}
           onChange={(e) => setBarcodeInput(e.target.value)}
         />
@@ -264,11 +278,11 @@ export default function InventoryPage() {
               <th>Sinhala Receipt Name</th>
               <th>Barcode</th>
               <th>Category</th>
-              <th className="text-right">Cost (Rs.)</th>
+              <th className="text-right">Last Cost (Rs.)</th>
               <th className="text-right">Price (Rs.)</th>
               <th className="text-center">Stock</th>
               <th className="text-center">Status</th>
-              <th className="text-center">Adjust</th>
+              <th className="text-center">Stock actions</th>
               <th className="text-center">Actions</th>
             </tr>
           </thead>
@@ -311,7 +325,7 @@ export default function InventoryPage() {
                       {product.barcode || '—'}
                     </td>
                     <td>{product.category}</td>
-                    <td className="text-right font-mono">{product.costPrice.toFixed(2)}</td>
+                    <td className="text-right font-mono" title="Most recently entered purchase cost; older stock keeps its own cost">{product.costPrice.toFixed(2)}</td>
                     <td className="text-right font-mono">{product.sellingPrice.toFixed(2)}</td>
                     <td className="text-center font-mono" style={{ fontWeight: 600 }}>
                       {product.stock} {product.unit}
@@ -321,16 +335,12 @@ export default function InventoryPage() {
                     </td>
                     <td className="text-center">
                       <div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>
-                        <button
-                          className="btn btn-icon btn-ghost"
-                          title="Add stock (+1)"
-                          onClick={() => handleStockAdjust(product, 1)}
-                        >
-                          <FiArrowUp />
+                        <button className="btn btn-secondary btn-sm" title="Enter one delivery's quantity and unit cost" onClick={() => setReceivingProduct(product)}>
+                          Receive stock
                         </button>
                         <button
                           className="btn btn-icon btn-ghost"
-                          title="Deduct stock (-1)"
+                          title="Deduct one unit for a stock correction"
                           onClick={() => handleStockAdjust(product, -1)}
                           disabled={product.stock === 0}
                         >
@@ -397,6 +407,8 @@ export default function InventoryPage() {
           onClose={() => { setModalOpen(false); setPrefillBarcode(''); }}
         />
       )}
+
+      {receivingProduct && <ReceiveStockModal product={receivingProduct} onSave={handleReceiveStock} onClose={() => setReceivingProduct(null)} />}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (

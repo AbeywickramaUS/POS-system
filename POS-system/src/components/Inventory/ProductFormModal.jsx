@@ -84,7 +84,7 @@ export default function ProductFormModal({ product, categories, prefillBarcode, 
         category: form.category.trim() || 'General',
         costPrice: parseFloat(form.costPrice),
         sellingPrice: parseFloat(form.sellingPrice),
-        stock: parseFloat(form.stock) || 0,
+        ...(!product ? { stock: parseFloat(form.stock) || 0 } : {}),
         lowStockThreshold: parseFloat(form.lowStockThreshold) || 10,
         unit: form.unit,
         allowDecimal: form.allowDecimal
@@ -245,10 +245,10 @@ export default function ProductFormModal({ product, categories, prefillBarcode, 
             {/* Stock + Threshold */}
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Current Stock ({form.unit})</label>
+                <label className="form-label">{product ? 'Current Stock (use Receive Stock to add)' : 'Opening Stock'} ({form.unit})</label>
                 <input type="number" name="stock" className="form-input"
                   placeholder="0" min="0" step={form.allowDecimal ? '0.001' : '1'}
-                  value={form.stock} onChange={handleChange} />
+                  value={form.stock} onChange={handleChange} disabled={Boolean(product)} />
                 {errors.stock && <div className="form-error">{errors.stock}</div>}
               </div>
               <div className="form-group">

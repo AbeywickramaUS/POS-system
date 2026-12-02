@@ -1,5 +1,13 @@
 const mongoose = require('mongoose');
 
+const stockBatchSchema = new mongoose.Schema({
+  quantity: { type: Number, required: true, min: 0 },
+  costPrice: { type: Number, required: true, min: 0 },
+  receivedAt: { type: Date, required: true },
+  expiryDate: { type: Date, default: null },
+  source: { type: String, default: 'purchase' }
+});
+
 const productSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -34,6 +42,8 @@ const productSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  batches: { type: [stockBatchSchema], default: [] },
+  inventoryVersion: { type: Number, default: 0 },
   lowStockThreshold: {
     type: Number,
     default: 10,

@@ -62,14 +62,9 @@ router.get('/daily-chart', async (req, res) => {
     const start = new Date(end.getTime() - days * dayMs);
     const rows = await Sale.aggregate([
       { $match: { createdAt: { $gte: start, $lt: end }, voidedAt: null, voiding: { $ne: true } } },
-      { $lookup: { from: Product.collection.name, localField: 'items.product', foreignField: '_id', as: 'products' } },
       { $project: {
         grandTotal: 1, createdAt: 1,
-        costs: { $map: { input: '$items', as: 'item', in: {
-          $let: { vars: { product: { $arrayElemAt: [{ $filter: {
-            input: '$products', as: 'p', cond: { $eq: ['$$p._id', '$$item.product'] }
-          } }, 0] } }, in: { $multiply: ['$$item.quantity', { $ifNull: ['$$product.costPrice', null] }] } }
-        } } }
+        costs: { $map: { input: '$items', as: 'item', in: { $ifNull: ['$$item.costTotal', null] } } }
       } },
       { $group: {
         _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Colombo' } },

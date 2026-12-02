@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Product = require('../server/models/Product');
-const { receive, reserve, restore, roundQty } = require('../server/inventoryBatches');
+const { receive, reserve, restore, allocate, availableToSell, roundQty } = require('../server/inventoryBatches');
 
 test('old and new biscuit deliveries keep one product barcode and separate costs', async () => {
   const methods = { findOne: Product.findOne, findById: Product.findById, updateOne: Product.updateOne };
@@ -45,4 +45,18 @@ test('old and new biscuit deliveries keep one product barcode and separate costs
   } finally {
     Object.assign(Product, methods);
   }
+});
+
+test('expired packets cannot be sold and earliest expiry is used first', () => {
+  const today = '2026-12-02';
+  const batches = [
+    { _id: 'expired', quantity: 3, costPrice: 100, expiryDate: new Date('2026-12-01'), receivedAt: new Date('2026-11-01') },
+    { _id: 'later', quantity: 4, costPrice: 120, expiryDate: new Date('2027-02-01'), receivedAt: new Date('2026-11-02') },
+    { _id: 'sooner', quantity: 2, costPrice: 130, expiryDate: new Date('2026-12-10'), receivedAt: new Date('2026-11-03') }
+  ];
+  assert.equal(availableToSell({ batches, stock: 9 }, today), 6);
+  const used = allocate(batches, 3, { today });
+  assert.deepEqual(used.map(row => [String(row.batchId), row.quantity]), [['sooner', 2], ['later', 1]]);
+  assert.equal(batches[0].quantity, 3);
+  assert.throws(() => allocate(batches, 6, { today }), /unexpired stock/);
 });

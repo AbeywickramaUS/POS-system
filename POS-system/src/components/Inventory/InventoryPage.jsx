@@ -1,10 +1,11 @@
 import { useSearchParams } from 'react-router-dom';
 import React from 'react';
-import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiArrowDown, FiPackage } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiPackage } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { productsAPI } from '../../utils/api';
 import ProductFormModal from './ProductFormModal';
 import ReceiveStockModal from './ReceiveStockModal';
+import StockCorrectionModal from './StockCorrectionModal';
 
 export default function InventoryPage() {
   const [products, setProducts] = React.useState([]);
@@ -13,6 +14,7 @@ export default function InventoryPage() {
   const [search, setSearch] = React.useState('');
   const [categoryFilter, setCategoryFilter] = React.useState('all');
   const [categories, setCategories] = React.useState([]);
+  const [expiryAlerts, setExpiryAlerts] = React.useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const showLowStock = searchParams.get('lowStock') === 'true';
 
@@ -30,6 +32,7 @@ export default function InventoryPage() {
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState(null);
   const [receivingProduct, setReceivingProduct] = React.useState(null);
+  const [correctingProduct, setCorrectingProduct] = React.useState(null);
   const [deleteConfirm, setDeleteConfirm] = React.useState(null);
 
   // Barcode scan state
@@ -40,6 +43,7 @@ export default function InventoryPage() {
 
   React.useEffect(() => {
     loadCategories();
+    loadExpiryAlerts();
   }, []);
 
   React.useEffect(() => {
@@ -82,6 +86,13 @@ export default function InventoryPage() {
     }
   };
 
+  const loadExpiryAlerts = async () => {
+    try {
+      const { data } = await productsAPI.getExpiring(7);
+      setExpiryAlerts(data);
+    } catch { /* The product list can still be used when alerts are unavailable. */ }
+  };
+
   const handleAddNew = () => {
     setEditingProduct(null);
     setPrefillBarcode('');
@@ -100,18 +111,23 @@ export default function InventoryPage() {
       toast.success(`"${product.name}" archived`);
       setDeleteConfirm(null);
       loadProducts();
+      loadExpiryAlerts();
       loadCategories();
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to archive product');
     }
   };
 
-  const handleStockAdjust = async (product, adjustment) => {
+  const handleStockCorrection = async correction => {
     try {
-      await productsAPI.adjustStock(product._id, adjustment);
+      await productsAPI.correctStock(correctingProduct._id, correction);
+      toast.success('Stock correction recorded');
+      setCorrectingProduct(null);
       loadProducts();
-    } catch (err) {
-      toast.error('Failed to adjust stock');
+      loadExpiryAlerts();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to correct stock');
+      throw error;
     }
   };
 
@@ -121,6 +137,7 @@ export default function InventoryPage() {
       toast.success(`${delivery.quantity} ${receivingProduct.unit} received at Rs. ${delivery.costPrice.toFixed(2)} each`);
       setReceivingProduct(null);
       loadProducts();
+      loadExpiryAlerts();
     } catch (error) {
       toast.error(error.response?.data?.error || 'Could not receive stock');
       throw error;
@@ -182,13 +199,22 @@ export default function InventoryPage() {
   };
 
   const getStockStatus = (product) => {
-    if (product.stock === 0) return { label: 'Out of Stock', cls: 'out-of-stock' };
-    if (product.stock <= product.lowStockThreshold) return { label: 'Low Stock', cls: 'low-stock' };
+    const sellable = product.sellableStock ?? product.stock;
+    if (sellable === 0) return { label: 'No sellable stock', cls: 'out-of-stock' };
+    if (sellable <= product.lowStockThreshold) return { label: 'Low Stock', cls: 'low-stock' };
     return { label: 'In Stock', cls: 'in-stock' };
   };
 
   return (
     <div className="animate-fade-in">
+      {expiryAlerts.length > 0 && <section className="card" aria-label="Expiry alerts" style={{ marginBottom: 16, padding: 16 }}>
+        <h3 style={{ marginBottom: 8 }}>Expiry alerts (next 7 days)</h3>
+        <p className="text-muted">Expired units cannot be sold. Remove them from inventory with an expired-stock correction.</p>
+        <ul>{expiryAlerts.map(alert => <li key={alert.productId}>
+          <strong>{alert.name}</strong>: {alert.expiredQty > 0 && <span className="text-danger">{alert.expiredQty} {alert.unit} expired. </span>}
+          {alert.expiringQty > 0 && <span>{alert.expiringQty} {alert.unit} expire by {alert.earliestExpiry}.</span>}
+        </li>)}</ul>
+      </section>}
       {/* Barcode Scanner Input */}
       <form onSubmit={handleBarcodeScan} className="barcode-input-wrapper">
         <FiSearch className="icon" />
@@ -328,7 +354,8 @@ export default function InventoryPage() {
                     <td className="text-right font-mono" title="Most recently entered purchase cost; older stock keeps its own cost">{product.costPrice.toFixed(2)}</td>
                     <td className="text-right font-mono">{product.sellingPrice.toFixed(2)}</td>
                     <td className="text-center font-mono" style={{ fontWeight: 600 }}>
-                      {product.stock} {product.unit}
+                      <div>{product.stock} {product.unit} total</div>
+                      {product.sellableStock < product.stock && <small className="text-danger">{product.sellableStock} sellable</small>}
                     </td>
                     <td className="text-center">
                       <span className={`stock-badge ${status.cls}`}>{status.label}</span>
@@ -338,13 +365,8 @@ export default function InventoryPage() {
                         <button className="btn btn-secondary btn-sm" title="Enter one delivery's quantity and unit cost" onClick={() => setReceivingProduct(product)}>
                           Receive stock
                         </button>
-                        <button
-                          className="btn btn-icon btn-ghost"
-                          title="Deduct one unit for a stock correction"
-                          onClick={() => handleStockAdjust(product, -1)}
-                          disabled={product.stock === 0}
-                        >
-                          <FiArrowDown />
+                        <button className="btn btn-secondary btn-sm" title="Record an inventory correction and its reason" onClick={() => setCorrectingProduct(product)}>
+                          Correct stock
                         </button>
                       </div>
                     </td>
@@ -409,6 +431,7 @@ export default function InventoryPage() {
       )}
 
       {receivingProduct && <ReceiveStockModal product={receivingProduct} onSave={handleReceiveStock} onClose={() => setReceivingProduct(null)} />}
+      {correctingProduct && <StockCorrectionModal product={correctingProduct} onSave={handleStockCorrection} onClose={() => setCorrectingProduct(null)} />}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (

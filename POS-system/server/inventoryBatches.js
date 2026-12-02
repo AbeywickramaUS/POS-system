@@ -3,6 +3,30 @@ const Product = require('./models/Product');
 
 const roundQty = value => Math.round(value * 1000) / 1000;
 const versionFilter = product => product.inventoryVersion ? product.inventoryVersion : { $in: [null, 0] };
+const localDate = (at = new Date()) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(at);
+const expiryDay = batch => batch.expiryDate ? new Date(batch.expiryDate).toISOString().slice(0, 10) : null;
+const expired = (batch, today = localDate()) => Boolean(expiryDay(batch) && expiryDay(batch) < today);
+
+function availableToSell(product, today = localDate()) {
+  return roundQty(currentBatches(product).filter(batch => !expired(batch, today))
+    .reduce((sum, batch) => sum + batch.quantity, 0));
+}
+
+function sellableStockExpression(today = localDate()) {
+  const batches = { $ifNull: ['$batches', []] };
+  return { $cond: [
+    { $gt: [{ $size: batches }, 0] },
+    { $sum: { $map: { input: batches, as: 'batch', in: { $cond: [
+      { $or: [
+        { $eq: ['$$batch.expiryDate', null] },
+        { $gte: ['$$batch.expiryDate', new Date(today + 'T00:00:00.000Z')] }
+      ] }, '$$batch.quantity', 0
+    ] } } } },
+    '$stock'
+  ] };
+}
 
 function currentBatches(product) {
   const batches = product.batches.map(batch => ({
@@ -16,10 +40,17 @@ function currentBatches(product) {
   return batches;
 }
 
-function allocate(batches, quantity) {
+function allocate(batches, quantity, { includeExpired = false, onlyExpired = false, preferExpired = false, today = localDate() } = {}) {
   let remaining = roundQty(quantity);
   const allocations = [];
-  for (const batch of [...batches].sort((a, b) => new Date(a.receivedAt) - new Date(b.receivedAt))) {
+  const eligible = batches.filter(batch => onlyExpired ? expired(batch, today) : (includeExpired || !expired(batch, today)));
+  const ordered = eligible.sort((a, b) => {
+    if (preferExpired && expired(a, today) !== expired(b, today)) return expired(a, today) ? -1 : 1;
+    const aExpiry = expiryDay(a) || '9999-12-31';
+    const bExpiry = expiryDay(b) || '9999-12-31';
+    return aExpiry.localeCompare(bExpiry) || new Date(a.receivedAt) - new Date(b.receivedAt);
+  });
+  for (const batch of ordered) {
     if (remaining <= 0) break;
     const taken = roundQty(Math.min(remaining, batch.quantity));
     if (taken <= 0) continue;
@@ -27,16 +58,33 @@ function allocate(batches, quantity) {
     allocations.push({ batchId: batch._id, quantity: taken, unitCost: batch.costPrice });
     remaining = roundQty(remaining - taken);
   }
-  if (remaining > 0) throw new Error('Stock batches do not match the product stock. Review inventory before selling.');
+  if (remaining > 0) {
+    const error = new Error(includeExpired
+      ? 'Stock batches do not match the product stock. Review inventory.'
+      : 'Not enough unexpired stock. Remove expired goods in Inventory or reduce the sale quantity.');
+    error.status = 409;
+    throw error;
+  }
   return allocations;
 }
 
-async function reserve(productId, quantity) {
+async function reserve(productId, quantity, options = {}) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const product = await Product.findOne({ _id: productId, archivedAt: null });
     if (!product || product.stock < quantity) return null;
+    if (!options.includeExpired && !options.onlyExpired && availableToSell(product, options.today) < quantity) {
+      const error = new Error('Not enough unexpired stock. Remove expired goods in Inventory or reduce the sale quantity.');
+      error.status = 409;
+      throw error;
+    }
+    if (options.onlyExpired && roundQty(currentBatches(product).filter(batch => expired(batch, options.today))
+      .reduce((sum, batch) => sum + batch.quantity, 0)) < quantity) {
+      const error = new Error('The quantity exceeds expired stock for this product.');
+      error.status = 409;
+      throw error;
+    }
     const batches = currentBatches(product);
-    const allocations = allocate(batches, quantity);
+    const allocations = allocate(batches, quantity, options);
     const result = await Product.updateOne(
       { _id: productId, archivedAt: null, inventoryVersion: versionFilter(product), stock: { $gte: quantity } },
       { $set: { batches }, $inc: { stock: -quantity, inventoryVersion: 1 } }
@@ -110,4 +158,5 @@ async function consumeAllocations(productId, allocations) {
   throw new Error('Stock changed while reversing a restore. Retry.');
 }
 
-module.exports = { currentBatches, allocate, reserve, restore, receive, consumeAllocations, roundQty, versionFilter };
+module.exports = { currentBatches, allocate, reserve, restore, receive, consumeAllocations,
+  availableToSell, sellableStockExpression, expired, expiryDay, localDate, roundQty, versionFilter };

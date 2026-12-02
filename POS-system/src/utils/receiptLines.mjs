@@ -24,6 +24,17 @@ export function receiptLines({sale,settings}) {
     row(['බිල් වට්ටම',amount(sale.orderDiscount)]);
   }
   row(['මුළු එකතුව',amount(sale.grandTotal)],32,true);
+  if (sale.returnedTotal > 0) {
+    rule();
+    add('ආපසු භාරගත් භාණ්ඩ',24,true);
+    for (const returned of sale.returns || []) {
+      const item = sale.items[returned.itemIndex];
+      if (item) add(`${item.sinhalaName || item.name} × ${returned.quantity}`,22,false,true);
+      row(['ආපසු අඩු කළ මුදල',amount(returned.refundAmount)],22);
+    }
+    row(['මුළු ආපසු අඩු කළ මුදල',amount(sale.returnedTotal)]);
+    row(['ශුද්ධ එකතුව',amount(sale.grandTotal-sale.returnedTotal)],27,true);
+  }
   row(['ගෙවූ මුදල',amount(sale.cashReceived)]);
   if(sale.paymentType==='credit') row(['ණය මුදල',amount(sale.creditAmount)],23,true);
   if(sale.paymentType!=='credit' || sale.changeGiven>0) row(['ඉතිරි මුදල',amount(sale.changeGiven)]);

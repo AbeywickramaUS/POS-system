@@ -15,14 +15,17 @@ This review follows a small shop's normal day. It uses source inspection, a fron
 | Print a Sinhala 80 mm receipt | Renderer and print path exist | Check actual Sinhala glyphs, paper feed, and cutter on the shop printer |
 | Nightly cloud recovery | Scheduled encrypted backup code exists | Configure Google Drive on the shop PC, make a backup, and restore it into a separate database to prove recovery |
 
+## Implemented in code; shop-PC checks remain
+
+1. **Expired stock:** Checkout excludes expired batches and uses the earliest unexpired date first. Inventory shows expired and seven-day expiry alerts. Confirm date boundaries and scanner flow on the shop PC.
+2. **Item returns:** Invoice detail can record a partial item refund and restock decision, including the original discount and credit reversal. Reprints list returned items. Exchange is two actions: return, then new sale. Verify actual cash paid to customer separately.
+3. **Stock corrections:** A recorded correction replaces the one-unit button and stores quantity, reason, note, and cost estimate. Verify the shop staff's physical count process.
+6. **Crash safety:** Checkout, void, item returns, corrections, and borrower ledger changes use local replica-set transactions. Before this version runs, convert the shop PC's existing standalone MongoDB with the documented backup-first script. Test checkout and rollback on a separate database.
+
 ## Remaining shop workflow gaps
 
-1. **Expired stock:** Receiving can record an expiry date, but checkout does not block expired units and there is no expiring-soon list. Staff must check dates and remove expired goods manually until this is built.
-2. **Returns and exchanges:** The app can void a whole invoice. It has no partial return, refund, or exchange flow for one item from a larger bill.
-3. **Stock corrections:** Deducting stock for damage, theft, or expiry does not record a reason or an audit trail. The one-unit correction button should become a recorded adjustment workflow.
 4. **Supplier purchases:** Batches record quantity, cost, and optional expiry, but not supplier name, supplier invoice number, tax, or amount paid. Those records are needed for purchase reconciliation.
-5. **Cash drawer closing:** Revenue reports do not compare expected cash with cash counted at the end of a shift. Credit repayments and cash sales need a combined till report for this.
-6. **Crash safety:** On standalone MongoDB, a process or power failure can interrupt a checkout, credit update, or void between documents. Conditional updates and request rollback do not make a crash atomic. A replica set is required for transactions.
+5. **Daily cash count:** Revenue reports do not compare expected physical cash with the amount the owner counts at closing. A cash drawer device is not required.
 7. **Historical profit:** Cost of invoices created before batch tracking cannot be reconstructed from today's product cost. Profit is marked unavailable for periods containing such invoices.
 8. **Live setup:** Google authorization, scheduled backup, actual scanner, and thermal printing must be checked on the shop PC. A passing frontend build does not prove those external devices or services work.
 

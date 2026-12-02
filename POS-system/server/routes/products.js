@@ -1,7 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const Product = require('../models/Product');
-const { currentBatches, receive, reserve, roundQty, versionFilter } = require('../inventoryBatches');
+const StockAdjustment = require('../models/StockAdjustment');
+const runTransaction = require('../transaction');
+const { currentBatches, receive, reserve, availableToSell, sellableStockExpression, expiryDay, localDate, roundQty, versionFilter } = require('../inventoryBatches');
+
+const productView = product => ({ ...product.toObject(), sellableStock: availableToSell(product) });
 
 // GET /api/products — list all products (with optional search)
 router.get('/', async (req, res) => {
@@ -23,7 +27,7 @@ router.get('/', async (req, res) => {
     }
 
     if (lowStock === 'true') {
-      filter.$expr = { $lte: ['$stock', '$lowStockThreshold'] };
+      filter.$expr = { $lte: [sellableStockExpression(), '$lowStockThreshold'] };
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -33,7 +37,7 @@ router.get('/', async (req, res) => {
     ]);
 
     res.json({
-      products,
+      products: products.map(productView),
       total,
       page: parseInt(page),
       totalPages: Math.ceil(total / parseInt(limit))
@@ -53,6 +57,29 @@ router.get('/categories', async (req, res) => {
   }
 });
 
+// GET /api/products/expiring — expired or soon-to-expire physical stock
+router.get('/expiring', async (req, res) => {
+  try {
+    const days = Number(req.query.days ?? 7);
+    if (!Number.isInteger(days) || days < 0 || days > 90) return res.status(400).json({ error: 'Choose 0–90 days.' });
+    const today = localDate();
+    const cutoff = new Date(Date.parse(today + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
+    const products = await Product.find({ archivedAt: null, batches: { $elemMatch: {
+      quantity: { $gt: 0 }, expiryDate: { $lte: new Date(cutoff + 'T23:59:59.999Z') }
+    } } }).limit(200);
+    const alerts = products.map(product => {
+      const dated = product.batches.filter(batch => batch.quantity > 0 && expiryDay(batch) && expiryDay(batch) <= cutoff);
+      return {
+        productId: product._id, name: product.name, barcode: product.barcode || '', unit: product.unit,
+        expiredQty: roundQty(dated.filter(batch => expiryDay(batch) < today).reduce((sum, batch) => sum + batch.quantity, 0)),
+        expiringQty: roundQty(dated.filter(batch => expiryDay(batch) >= today).reduce((sum, batch) => sum + batch.quantity, 0)),
+        earliestExpiry: dated.map(expiryDay).sort()[0]
+      };
+    });
+    res.json(alerts);
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
 // GET /api/products/barcode/:barcode — lookup by barcode
 router.get('/barcode/:barcode', async (req, res) => {
   try {
@@ -60,7 +87,7 @@ router.get('/barcode/:barcode', async (req, res) => {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    res.json(product);
+    res.json(productView(product));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -73,7 +100,7 @@ router.get('/:id', async (req, res) => {
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
     }
-    res.json(product);
+    res.json(productView(product));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -154,27 +181,43 @@ router.post('/:id/receive', async (req, res) => {
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
-// PATCH /api/products/:id/stock — adjust stock
-router.patch('/:id/stock', async (req, res) => {
-  try {
-    const adjustment = Number(req.body?.adjustment); // positive = add, negative = deduct
-    const product = await Product.findOne({ _id: req.params.id, archivedAt: null });
-    if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
-    if (!Number.isFinite(adjustment) || adjustment === 0 || roundQty(adjustment) !== adjustment ||
-        (!product.allowDecimal && !Number.isInteger(adjustment))) {
-      return res.status(400).json({ error: 'Invalid stock adjustment' });
-    }
-    if (adjustment > 0) return res.json(await receive(product._id, adjustment, product.costPrice, null, 'manual-adjustment'));
-    const allocations = await reserve(product._id, -adjustment);
-    if (!allocations) return res.status(409).json({ error: 'Insufficient stock or inventory changed. Retry.' });
-    res.json(await Product.findById(product._id));
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+router.get('/:id/adjustments', async (req, res) => {
+  try { res.json(await StockAdjustment.find({ product: req.params.id }).sort({ createdAt: -1 }).limit(20)); }
+  catch (error) { res.status(400).json({ error: error.message }); }
 });
+
+router.post('/:id/adjustments', async (req, res) => {
+  try {
+    const quantity = Number(req.body?.quantity);
+    const reason = req.body?.reason;
+    const note = String(req.body?.note || '').trim();
+    if (!Number.isFinite(quantity) || quantity === 0 || roundQty(quantity) !== quantity ||
+        !['expired', 'damaged', 'missing', 'stock_count', 'other'].includes(reason) ||
+        (quantity > 0 && reason !== 'stock_count') || !note || note.length > 500) {
+      return res.status(400).json({ error: 'Enter a valid signed quantity, reason, and note. Positive corrections require Stock count.' });
+    }
+    const adjustment = await runTransaction(async () => {
+      const product = await Product.findOne({ _id: req.params.id, archivedAt: null });
+      if (!product) { const error = new Error('Product not found'); error.status = 404; throw error; }
+      if (!product.allowDecimal && !Number.isInteger(quantity)) { const error = new Error('This product needs a whole-unit quantity.'); error.status = 400; throw error; }
+      let allocations = [];
+      let costTotal;
+      if (quantity < 0) {
+        allocations = await reserve(product._id, -quantity, { includeExpired: true, onlyExpired: reason === 'expired', preferExpired: reason === 'expired' });
+        if (!allocations) { const error = new Error('Insufficient stock.'); error.status = 409; throw error; }
+        costTotal = Math.round(allocations.reduce((sum, row) => sum + row.quantity * row.unitCost, 0) * 100) / 100;
+      } else {
+        await receive(product._id, quantity, product.costPrice, null, 'stock-count-correction');
+        costTotal = Math.round(quantity * product.costPrice * 100) / 100;
+      }
+      return StockAdjustment.create({ product: product._id, productName: product.name,
+        quantity, reason, note, costTotal, allocations });
+    });
+    res.status(201).json(adjustment);
+  } catch (error) { res.status(error.status || 500).json({ error: error.message }); }
+});
+
+router.patch('/:id/stock', (req, res) => res.status(405).json({ error: 'Use a recorded stock correction.' }));
 
 // DELETE /api/products/:id — delete product
 router.delete('/:id', async (req, res) => {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 const { startServer, getApiToken } = require('../server/index');
@@ -90,7 +90,10 @@ ipcMain.handle('get-printers', async (event, token) => {
 });
 
 // App lifecycle
-app.whenReady().then(createWindow);
+app.whenReady().then(createWindow).catch(error => {
+  dialog.showErrorBox('POS database setup required', error.message);
+  app.quit();
+});
 
 app.on('window-all-closed', () => {
   app.quit();

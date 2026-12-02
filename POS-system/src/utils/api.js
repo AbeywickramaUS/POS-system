@@ -30,9 +30,11 @@ export const productsAPI = {
   getById: (id) => api.get(`/products/${id}`),
   getByBarcode: (barcode) => api.get(`/products/barcode/${encodeURIComponent(barcode)}`),
   getCategories: () => api.get('/products/categories'),
+  getExpiring: (days = 7) => api.get('/products/expiring', { params: { days } }),
   create: (data) => api.post('/products', data),
   update: (id, data) => api.put(`/products/${id}`, data),
-  adjustStock: (id, adjustment) => api.patch(`/products/${id}/stock`, { adjustment }),
+  getAdjustments: id => api.get(`/products/${id}/adjustments`),
+  correctStock: (id, correction) => api.post(`/products/${id}/adjustments`, correction),
   receive: (id, delivery) => api.post(`/products/${id}/receive`, delivery),
   delete: (id) => api.delete(`/products/${id}`)
 };
@@ -42,7 +44,8 @@ export const salesAPI = {
   checkout: (data) => api.post('/sales/checkout', data),
   getAll: (params) => api.get('/sales', { params }),
   getById: (id) => api.get(`/sales/${id}`),
-  void: (id, reason) => api.post(`/sales/${id}/void`, { reason })
+  void: (id, reason) => api.post(`/sales/${id}/void`, { reason }),
+  returnItem: (id, data) => api.post(`/sales/${id}/returns`, data)
 };
 
 // Settings API

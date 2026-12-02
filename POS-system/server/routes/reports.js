@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
+const { sellableStockExpression } = require('../inventoryBatches');
 
 // GET /api/reports/daily-summary — today's sales summary
 router.get('/daily-summary', async (req, res) => {
@@ -18,11 +19,13 @@ router.get('/daily-summary', async (req, res) => {
       {
         $group: {
           _id: null,
-          totalRevenue: { $sum: '$grandTotal' },
+          totalRevenue: { $sum: { $subtract: ['$grandTotal', { $ifNull: ['$returnedTotal', 0] }] } },
           totalTransactions: { $sum: 1 },
           totalDiscount: { $sum: { $add: ['$orderDiscount', { $sum: '$items.discount' }] } },
-          avgSaleValue: { $avg: '$grandTotal' },
-          totalItemsSold: { $sum: { $sum: '$items.quantity' } }
+          avgSaleValue: { $avg: { $subtract: ['$grandTotal', { $ifNull: ['$returnedTotal', 0] }] } },
+          totalItemsSold: { $sum: { $subtract: [
+            { $sum: '$items.quantity' }, { $sum: '$returns.quantity' }
+          ] } }
         }
       }
     ]);
@@ -37,7 +40,7 @@ router.get('/daily-summary', async (req, res) => {
 
     // Low stock count
     const lowStockCount = await Product.countDocuments({ archivedAt: null,
-      $expr: { $lte: ['$stock', '$lowStockThreshold'] }
+      $expr: { $lte: [sellableStockExpression(), '$lowStockThreshold'] }
     });
 
     // Total products count
@@ -63,12 +66,14 @@ router.get('/daily-chart', async (req, res) => {
     const rows = await Sale.aggregate([
       { $match: { createdAt: { $gte: start, $lt: end }, voidedAt: null, voiding: { $ne: true } } },
       { $project: {
-        grandTotal: 1, createdAt: 1,
+        grandTotal: { $subtract: ['$grandTotal', { $ifNull: ['$returnedTotal', 0] }] }, createdAt: 1,
+        returnedRestockedCost: { $ifNull: ['$returnedRestockedCost', 0] },
         costs: { $map: { input: '$items', as: 'item', in: { $ifNull: ['$$item.costTotal', null] } } }
       } },
       { $group: {
         _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Colombo' } },
-        total: { $sum: '$grandTotal' }, cost: { $sum: { $sum: '$costs' } },
+        total: { $sum: '$grandTotal' },
+        cost: { $sum: { $subtract: [{ $sum: '$costs' }, '$returnedRestockedCost'] } },
         missingCosts: { $max: { $in: [null, '$costs'] } }, count: { $sum: 1 }
       } }
     ]);
@@ -97,15 +102,29 @@ router.get('/top-products', async (req, res) => {
 
     const result = await Sale.aggregate([
       { $match: { createdAt: { $gte: startDate }, voidedAt: null, voiding: { $ne: true } } },
-      { $unwind: '$items' },
+      { $unwind: { path: '$items', includeArrayIndex: 'itemIndex' } },
+      { $set: { returnedRows: { $filter: {
+        input: { $ifNull: ['$returns', []] }, as: 'return',
+        cond: { $eq: ['$$return.itemIndex', '$itemIndex'] }
+      } } } },
+      { $project: {
+        product: '$items.product', name: '$items.name',
+        netQty: { $subtract: ['$items.quantity', { $sum: '$returnedRows.quantity' }] },
+        netRevenue: { $subtract: [
+          '$items.lineTotal', { $add: [
+            { $cond: [{ $gt: ['$subtotal', 0] },
+              { $multiply: ['$orderDiscount', { $divide: ['$items.lineTotal', '$subtotal'] }] }, 0] },
+            { $sum: '$returnedRows.refundAmount' }
+          ] }
+        ] }
+      } },
       {
         $group: {
-          _id: '$items.product',
-          name: { $first: '$items.name' },
-          totalQty: { $sum: '$items.quantity' },
-          totalRevenue: { $sum: '$items.lineTotal' }
+          _id: '$product', name: { $first: '$name' },
+          totalQty: { $sum: '$netQty' }, totalRevenue: { $sum: '$netRevenue' }
         }
       },
+      { $match: { totalQty: { $gt: 0 } } },
       { $sort: { totalQty: -1 } },
       { $limit: parseInt(limit) }
     ]);
@@ -120,7 +139,7 @@ router.get('/top-products', async (req, res) => {
 router.get('/low-stock', async (req, res) => {
   try {
     const products = await Product.find({ archivedAt: null,
-      $expr: { $lte: ['$stock', '$lowStockThreshold'] }
+      $expr: { $lte: [sellableStockExpression(), '$lowStockThreshold'] }
     }).sort({ stock: 1 }).limit(50);
 
     res.json(products);

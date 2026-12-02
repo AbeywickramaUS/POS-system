@@ -3,6 +3,7 @@ const router = express.Router();
 const Borrower = require('../models/Borrower');
 const LoanTransaction = require('../models/LoanTransaction');
 const Sale = require('../models/Sale');
+const runTransaction = require('../transaction');
 
 const { saveBorrowerLedger, types } = require('../saveBorrowerLedger.cjs');
 
@@ -165,24 +166,13 @@ router.post('/', async (req, res) => {
       status: 'active'
     });
 
-    await borrower.save();
-
-    // If an initial balance was entered, record an opening balance transaction
-    if (initBal > 0) {
-      const transaction = new LoanTransaction({
-        borrower: borrower._id,
-        type: 'manual_loan',
-        amount: initBal,
-        balanceBefore: 0,
-        balanceAfter: initBal,
-        notes: 'Initial opening credit balance'
+    await runTransaction(async () => {
+      await borrower.save();
+      if (initBal > 0) await LoanTransaction.create({
+        borrower: borrower._id, type: 'manual_loan', amount: initBal,
+        balanceBefore: 0, balanceAfter: initBal, notes: 'Initial opening credit balance'
       });
-      try { await transaction.save(); }
-      catch (error) {
-        await Borrower.findByIdAndDelete(borrower._id);
-        throw error;
-      }
-    }
+    });
 
     res.status(201).json(borrower);
   } catch (error) {
@@ -308,35 +298,21 @@ router.post('/:id/payments', async (req, res) => {
     }
     const balanceAfter = Math.max(0, balanceBefore - payAmount);
 
-    const updatedBorrower = await Borrower.findOneAndUpdate(
-      { _id: borrower._id, currentBalance: balanceBefore },
-      { $inc: { currentBalance: -payAmount, totalPaid: payAmount } },
-      { new: true }
-    );
-    if (!updatedBorrower) {
-      return res.status(409).json({ error: 'Balance changed. Refresh and try again.' });
-    }
-
-    const transaction = new LoanTransaction({
-      borrower: borrower._id,
-      type: 'payment',
-      amount: payAmount,
-      balanceBefore,
-      balanceAfter,
-      paymentMethod,
-      reference: reference.trim(),
-      notes: notes.trim() || `Payment received via ${paymentMethod}`,
-      date: date ? new Date(date) : new Date()
-    });
-
-    try {
-      await transaction.save();
-    } catch (error) {
-      await Borrower.findByIdAndUpdate(borrower._id, {
-        $inc: { currentBalance: payAmount, totalPaid: -payAmount }
+    const { updatedBorrower, transaction } = await runTransaction(async () => {
+      const updatedBorrower = await Borrower.findOneAndUpdate(
+        { _id: borrower._id, currentBalance: balanceBefore },
+        { $inc: { currentBalance: -payAmount, totalPaid: payAmount } },
+        { new: true }
+      );
+      if (!updatedBorrower) { const error = new Error('Balance changed. Refresh and try again.'); error.status = 409; throw error; }
+      const transaction = await LoanTransaction.create({
+        borrower: borrower._id, type: 'payment', amount: payAmount,
+        balanceBefore, balanceAfter, paymentMethod, reference: reference.trim(),
+        notes: notes.trim() || `Payment received via ${paymentMethod}`,
+        date: date ? new Date(date) : new Date()
       });
-      throw error;
-    }
+      return { updatedBorrower, transaction };
+    });
 
     res.status(201).json({
       message: 'Payment recorded successfully',
@@ -344,7 +320,7 @@ router.post('/:id/payments', async (req, res) => {
       transaction
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 
@@ -364,6 +340,7 @@ router.post('/:id/manual-loan', async (req, res) => {
     }
 
     // Check credit limit if specified
+    if (borrower.status !== 'active') return res.status(400).json({ error: 'Borrower is not active for new credit.' });
     if (borrower.creditLimit > 0 && (borrower.currentBalance + loanAmount) > borrower.creditLimit) {
       const allowed = borrower.creditLimit - borrower.currentBalance;
       return res.status(400).json({
@@ -374,33 +351,20 @@ router.post('/:id/manual-loan', async (req, res) => {
     const balanceBefore = borrower.currentBalance;
     const balanceAfter = balanceBefore + loanAmount;
 
-    const updatedBorrower = await Borrower.findOneAndUpdate(
-      { _id: borrower._id, currentBalance: balanceBefore },
-      { $inc: { currentBalance: loanAmount, totalCreditGiven: loanAmount } },
-      { new: true }
-    );
-    if (!updatedBorrower) {
-      return res.status(409).json({ error: 'Balance changed. Refresh and try again.' });
-    }
-
-    const transaction = new LoanTransaction({
-      borrower: borrower._id,
-      type: 'manual_loan',
-      amount: loanAmount,
-      balanceBefore,
-      balanceAfter,
-      notes: notes.trim() || 'Manual credit/loan entry',
-      date: date ? new Date(date) : new Date()
-    });
-
-    try {
-      await transaction.save();
-    } catch (error) {
-      await Borrower.findByIdAndUpdate(borrower._id, {
-        $inc: { currentBalance: -loanAmount, totalCreditGiven: -loanAmount }
+    const { updatedBorrower, transaction } = await runTransaction(async () => {
+      const updatedBorrower = await Borrower.findOneAndUpdate(
+        { _id: borrower._id, currentBalance: balanceBefore, creditLimit: borrower.creditLimit, status: 'active' },
+        { $inc: { currentBalance: loanAmount, totalCreditGiven: loanAmount } },
+        { new: true }
+      );
+      if (!updatedBorrower) { const error = new Error('Balance, limit, or status changed. Refresh and try again.'); error.status = 409; throw error; }
+      const transaction = await LoanTransaction.create({
+        borrower: borrower._id, type: 'manual_loan', amount: loanAmount,
+        balanceBefore, balanceAfter, notes: notes.trim() || 'Manual credit/loan entry',
+        date: date ? new Date(date) : new Date()
       });
-      throw error;
-    }
+      return { updatedBorrower, transaction };
+    });
 
     res.status(201).json({
       message: 'Loan / credit recorded successfully',
@@ -408,7 +372,7 @@ router.post('/:id/manual-loan', async (req, res) => {
       transaction
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 });
 

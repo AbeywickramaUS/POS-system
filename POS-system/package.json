@@ -8,7 +8,7 @@
     "dev:server": "node server/index.js",
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:react\"",
     "build": "vite build",
-    "test:scenarios": "node --test tests/inventoryScenarios.test.js",
+    "test:scenarios": "node --test tests/inventoryScenarios.test.js tests/returnScenarios.test.js",
     "start": "electron .",
     "electron:dev": "concurrently \"npm run dev:react\" \"wait-on http://localhost:5173 && electron .\""
   },

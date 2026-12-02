@@ -233,7 +233,7 @@ function CustomerCart({ id, cartsCanClose, lastSale, setLastSale, showSuccess, s
       baseUnit: product.unit,          // kg / g / litre / pcs …
       unitPrice: product.sellingPrice, // price per base unit
       allowDecimal: product.allowDecimal || false,
-      maxStock: product.stock,         // in base unit
+      maxStock: product.sellableStock ?? product.stock, // excludes expired batches
 
       // What the cashier sees / edits:
       sellQtyRaw: product.allowDecimal ? '1' : '1',  // string for controlled input
@@ -253,8 +253,8 @@ function CustomerCart({ id, cartsCanClose, lastSale, setLastSale, showSuccess, s
     Math.max(0, item.unitPrice * baseQty(item) - item.discount);
 
   const addToCart = (product) => {
-    if (product.stock <= 0) {
-      toast.error(`"${product.name}" is out of stock`);
+    if ((product.sellableStock ?? product.stock) <= 0) {
+      toast.error(`"${product.name}" has no unexpired stock`);
       return;
     }
     setCart(prev => {
@@ -485,7 +485,7 @@ function CustomerCart({ id, cartsCanClose, lastSale, setLastSale, showSuccess, s
                     <div>
                       <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {p.barcode || 'No barcode'} · Stock: {p.stock} {p.unit}
+                        {p.barcode || 'No barcode'} · Sellable: {p.sellableStock ?? p.stock} {p.unit}
                         {p.allowDecimal && (
                           <span style={{
                             marginLeft: 6, background: 'var(--info-bg)', color: 'var(--info)',

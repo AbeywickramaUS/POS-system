@@ -3,10 +3,11 @@ import React from 'react';
 import {
   FiFileText, FiSearch, FiCalendar, FiTrash2, FiEye,
   FiX, FiChevronLeft, FiChevronRight, FiAlertTriangle,
-  FiDownload, FiPrinter, FiShoppingBag
+  FiDownload, FiPrinter, FiShoppingBag, FiRotateCcw
 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { salesAPI, settingsAPI } from '../../utils/api';
+import ReturnItemModal from './ReturnItemModal';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = React.useState([]);
@@ -26,6 +27,7 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = React.useState(null);
   const [showDetail, setShowDetail] = React.useState(false);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
+  const [returnTarget, setReturnTarget] = React.useState(null);
 
   const [printing, setPrinting] = React.useState(false);
   async function reprintInvoice() {
@@ -103,6 +105,20 @@ export default function InvoicesPage() {
     }
   };
 
+  const handleReturnItem = async data => {
+    try {
+      const response = await salesAPI.returnItem(returnTarget._id, data);
+      const recorded = response.data.returns.find(row => row._id === data.returnId);
+      toast.success(`Return saved. Cash refund: Rs. ${recorded.cashRefund.toFixed(2)}; debt reduced: Rs. ${recorded.creditReversed.toFixed(2)}.`);
+      setReturnTarget(null);
+      setSelectedInvoice(response.data);
+      loadInvoices();
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Could not record return');
+      throw error;
+    }
+  };
+
   const filteredInvoices = searchQuery
     ? invoices.filter(inv =>
         inv.invoiceNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -146,7 +162,7 @@ export default function InvoicesPage() {
         <div className="stat-card">
           <div className="stat-icon revenue"><FiShoppingBag /></div>
           <div className="stat-info">
-            <h3>Rs. {invoices.reduce((s, i) => s + (i.voidedAt || i.voiding ? 0 : i.grandTotal), 0).toFixed(2)}</h3>
+            <h3>Rs. {invoices.reduce((s, i) => s + (i.voidedAt || i.voiding ? 0 : i.grandTotal - (i.returnedTotal || 0)), 0).toFixed(2)}</h3>
             <p>Page Total Revenue</p>
           </div>
         </div>
@@ -250,7 +266,7 @@ export default function InvoicesPage() {
                     <th className="text-center">Items</th>
                     <th className="text-right">Subtotal</th>
                     <th className="text-right">Discount</th>
-                    <th className="text-right">Grand Total</th>
+                    <th className="text-right">Net Total</th>
                     <th className="text-right">Cash Received</th>
                     <th className="text-right">Change / Debt</th>
                     <th className="text-center">Actions</th>
@@ -269,6 +285,7 @@ export default function InvoicesPage() {
                           {invoice.invoiceNo}
                         </span>
                         {invoice.voidedAt && <span className="badge badge-danger" style={{ marginLeft: 6 }}>VOID</span>}
+                        {invoice.returns?.length > 0 && <span className="badge badge-warning" style={{ marginLeft: 6 }}>RETURN</span>}
                       </td>
                       <td>
                         {invoice.paymentType === 'credit' ? (
@@ -305,7 +322,7 @@ export default function InvoicesPage() {
                         {invoice.orderDiscount > 0 ? `- Rs. ${invoice.orderDiscount.toFixed(2)}` : '—'}
                       </td>
                       <td className="text-right" style={{ fontWeight: 700, fontSize: 14 }}>
-                        Rs. {invoice.grandTotal.toFixed(2)}
+                        Rs. {(invoice.grandTotal - (invoice.returnedTotal || 0)).toFixed(2)}
                       </td>
                       <td className="text-right font-mono">Rs. {invoice.cashReceived.toFixed(2)}</td>
                       <td className="text-right font-mono">
@@ -329,7 +346,7 @@ export default function InvoicesPage() {
                           >
                             <FiEye size={15} />
                           </button>
-                          {!invoice.voidedAt && !invoice.voiding && <button
+                          {!invoice.voidedAt && !invoice.voiding && !invoice.returns?.length && <button
                             className="btn btn-icon btn-ghost"
                             onClick={() => setDeleteTarget(invoice)}
                             title="Void invoice"
@@ -499,6 +516,13 @@ export default function InvoicesPage() {
                   </div>
 
                   {/* Totals Summary */}
+                  {selectedInvoice.returns?.length > 0 && <section style={{ marginBottom: 20 }}>
+                    <h4>Recorded item returns</h4>
+                    <ul>{selectedInvoice.returns.map(row => <li key={row._id}>
+                      {selectedInvoice.items[row.itemIndex]?.name}: {row.quantity} returned — Rs. {row.refundAmount.toFixed(2)} refunded
+                      ({row.restocked ? 'restocked' : 'not restocked'}). {row.reason}
+                    </li>)}</ul>
+                  </section>}
                   <div style={{
                     background: 'var(--bg-input)',
                     borderRadius: 'var(--radius-md)',
@@ -521,6 +545,9 @@ export default function InvoicesPage() {
                       <label>Grand Total</label>
                       <span>Rs. {selectedInvoice.grandTotal.toFixed(2)}</span>
                     </div>
+                    {selectedInvoice.returnedTotal > 0 && <div className="checkout-row">
+                      <label>Item refunds</label><span>- Rs. {selectedInvoice.returnedTotal.toFixed(2)}</span>
+                    </div>}
                     {selectedInvoice.paymentType === 'credit' ? (
                       <>
                         <div className="checkout-row" style={{ marginTop: 8 }}>
@@ -552,10 +579,15 @@ export default function InvoicesPage() {
                 </div>
 
                 <div className="modal-footer">
+                  {!selectedInvoice.voidedAt && selectedInvoice.items.some((item, index) =>
+                    (selectedInvoice.returns || []).filter(row => row.itemIndex === index).reduce((sum, row) => sum + row.quantity, 0) < item.quantity
+                  ) && <button className="btn btn-secondary" onClick={() => { setShowDetail(false); setReturnTarget(selectedInvoice); }}>
+                    <FiRotateCcw /> Return an item
+                  </button>}
                   {!selectedInvoice.voidedAt && !selectedInvoice.voiding && <button className="btn btn-primary" disabled={printing} onClick={reprintInvoice}>
                     <FiPrinter /> {printing ? 'Printing…' : 'Reprint receipt'}
                   </button>}
-                  {!selectedInvoice.voidedAt && !selectedInvoice.voiding && <button
+                  {!selectedInvoice.voidedAt && !selectedInvoice.voiding && !selectedInvoice.returns?.length && <button
                     className="btn btn-danger btn-sm"
                     onClick={() => {
                       setShowDetail(false);
@@ -573,6 +605,8 @@ export default function InvoicesPage() {
           </div>
         </div>
       )}
+
+      {returnTarget && <ReturnItemModal invoice={returnTarget} onSave={handleReturnItem} onClose={() => setReturnTarget(null)} />}
 
       {/* ===== Void Confirmation Modal ===== */}
       {deleteTarget && (

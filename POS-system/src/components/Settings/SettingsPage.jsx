@@ -1,9 +1,9 @@
 import { buildReceiptHtml } from '../../utils/receiptHtml.mjs';
 import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
-import { FiSun, FiMoon, FiSave, FiPrinter, FiInfo, FiCheckCircle } from 'react-icons/fi';
+import { FiSun, FiMoon, FiSave, FiPrinter, FiInfo, FiCheckCircle, FiCloud } from 'react-icons/fi';
 import { toast } from 'react-toastify';
-import { settingsAPI } from '../../utils/api';
+import { settingsAPI, backupAPI } from '../../utils/api';
 
 const testSale = {
         invoiceNo: 'TEST-RECEIPT',
@@ -35,10 +35,14 @@ export default function SettingsPage({ theme, onThemeChange, onLogout }) {
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [testPrinting, setTestPrinting] = React.useState(false);
+  const [backupStatus, setBackupStatus] = React.useState(null);
+  const [backupCheck, setBackupCheck] = React.useState(null);
+  const [checkingBackup, setCheckingBackup] = React.useState(false);
 
   React.useEffect(() => {
     loadSettings();
     loadPrinters();
+    backupAPI.status().then(({ data }) => setBackupStatus(data)).catch(() => setBackupStatus({ setupError: 'Could not read backup status.' }));
   }, []);
 
   const loadSettings = async () => {
@@ -111,6 +115,19 @@ export default function SettingsPage({ theme, onThemeChange, onLogout }) {
       toast.error('Print error: ' + err.message);
     } finally {
       setTestPrinting(false);
+    }
+  };
+
+  const handleBackupCheck = async () => {
+    setCheckingBackup(true);
+    setBackupCheck(null);
+    try {
+      const { data } = await backupAPI.check();
+      setBackupCheck({ connected: true, checkedAt: data.checkedAt });
+    } catch (error) {
+      setBackupCheck({ connected: false, error: error.response?.data?.error || 'Connection check failed.' });
+    } finally {
+      setCheckingBackup(false);
     }
   };
 
@@ -292,6 +309,20 @@ export default function SettingsPage({ theme, onThemeChange, onLogout }) {
           </button>
         </div>
       </form>
+      <section className="settings-section backup-settings" aria-labelledby="backup-heading">
+        <h3 id="backup-heading"><FiCloud /> Google Drive Backup</h3>
+        <p>{backupStatus?.configured ? 'Configured on this PC' : 'Not configured on this PC'}</p>
+        {backupStatus?.setupError && <p className="text-danger">{backupStatus.setupError}</p>}
+        <p className="text-muted">Last verified upload: {backupStatus?.lastSuccess ? new Date(backupStatus.lastSuccess).toLocaleString() : 'None yet'}</p>
+        {backupStatus?.lastError && <p className="text-danger">Last backup error ({new Date(backupStatus.lastError.at).toLocaleString()}): {backupStatus.lastError.message}</p>}
+        {backupCheck && <p className={backupCheck.connected ? 'text-success' : 'text-danger'}>
+          {backupCheck.connected ? `Connected now (checked ${new Date(backupCheck.checkedAt).toLocaleString()})` : `Connection failed: ${backupCheck.error}`}
+        </p>}
+        <button type="button" className="btn btn-secondary" onClick={handleBackupCheck} disabled={!backupStatus?.configured || checkingBackup}>
+          <FiCheckCircle /> {checkingBackup ? 'Checking...' : 'Check Google Drive connection'}
+        </button>
+        <p className="text-muted" style={{ marginTop: 12, fontSize: 12 }}>Backups run at 9:00 PM after setup on this computer. The POS database stays local.</p>
+      </section>
       <button type="button" className="btn btn-secondary" style={{ marginTop: 20 }} onClick={onLogout}>Sign out</button>
     </div>
   );

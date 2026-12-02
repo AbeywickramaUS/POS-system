@@ -20,3 +20,35 @@ Enter **Sinhala Receipt Name** when creating or editing each product. Existing p
 Invoice removal is now a void operation. Voided invoices remain visible and are excluded from reports. Stock is returned. A credit invoice with later borrower ledger activity cannot be automatically voided; review and correct that account manually.
 
 Checkout, void, and borrower ledger changes use conditional updates and request-level rollback on standalone MongoDB. A process crash during a multi-document operation can still leave partial changes. Full crash-safe atomicity requires MongoDB replica-set transactions; do not assume a standalone MongoDB server provides them.
+
+## Nightly Google Drive backup (Windows)
+
+The POS continues to read and write its **local** MongoDB database. A separate Windows task makes a compressed MongoDB archive at **9:00 PM**, uploads it through an encrypted rclone remote, downloads the uploaded data for an integrity check, and keeps 30 days of dated copies. Settings shows the last verified upload and has a live **Check Google Drive connection** button. Google Drive is needed only during backup or that manual check.
+
+On the shop PC, install the matching [MongoDB Database Tools](https://www.mongodb.com/docs/database-tools/installation/installation-windows/) (`mongodump` and `mongorestore`) and [rclone](https://rclone.org/downloads/). Configure an rclone [Google Drive remote](https://rclone.org/drive/) and then an [rclone crypt remote](https://rclone.org/crypt/) pointing to a folder in that Drive. During rclone's one-time authorization, sign in to Google on that PC. **Never put a Google password, OAuth token, crypt password, or crypt salt in this repository.** Keep a secure copy of the rclone configuration and crypt password/salt away from the shop PC; they are required to recover data after disk loss.
+
+Run this once in PowerShell from the project directory, after both tools are installed and both rclone remotes exist:
+
+```powershell
+.\scripts\setup-backup.ps1 -Remote 'posdrive-crypt:pos-system-backups'
+```
+
+If the tools are outside PATH, pass their executable paths using `-MongoDump` and `-Rclone`. The script checks that the named remote is encrypted and reachable, creates `%APPDATA%\POS-system\backup.json`, and installs the **POS Nightly Google Drive Backup** task for the currently signed-in Windows user. That user must remain signed in for the task to run. Windows can start a missed task when the PC becomes available again; failed tasks retry three times at one-hour intervals. Keep the PC on at 9 PM if an exact nightly time matters. Allow the POS to be idle during the dump: a standalone MongoDB dump made while sales are changing is not a guaranteed point-in-time snapshot.
+
+With the POS closed and MongoDB running, make the first backup manually:
+
+```powershell
+node .\server\backup.js
+```
+
+Open Settings to confirm **Last verified upload**, then use **Check Google Drive connection**. A connection check only proves that the remote is reachable now; the verified upload timestamp is the proof of a completed backup. If the upload fails, the local archive remains under `%APPDATA%\POS-system\backups` and Settings shows the error. The task does not delete existing cloud backups on a failed run.
+
+To restore after a computer failure, install MongoDB Database Tools and rclone on the replacement PC, restore the saved rclone configuration and crypt password/salt, and list the dated encrypted backup folders. Download a chosen archive through the crypt remote, then restore it into a stopped/empty replacement POS database:
+
+```powershell
+rclone lsf posdrive-crypt:pos-system-backups --dirs-only
+rclone copy posdrive-crypt:pos-system-backups/CHOSEN-DATE C:\POS-Restore
+mongorestore --uri="mongodb://127.0.0.1:27017/pos_system" --gzip --archive="C:\POS-Restore\pos-system.archive.gz" --drop
+```
+
+`--drop` replaces collections in the target database. Confirm the selected archive and target before restoring. A backup only protects changes up to its timestamp; sales after the last backup need separate recovery.

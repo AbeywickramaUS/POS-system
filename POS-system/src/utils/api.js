@@ -50,6 +50,11 @@ export const settingsAPI = {
   update: (data) => api.put('/settings', data)
 };
 
+export const backupAPI = {
+  status: () => api.get('/backup/status'),
+  check: () => api.post('/backup/check', {}, { timeout: 35000 })
+};
+
 // Reports API
 export const reportsAPI = {
   getDailySummary: (date) => api.get('/reports/daily-summary', { params: { date } }),

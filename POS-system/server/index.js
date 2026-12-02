@@ -10,6 +10,7 @@ const salesRouter = require('./routes/sales');
 const settingsRouter = require('./routes/settings');
 const reportsRouter = require('./routes/reports');
 const borrowersRouter = require('./routes/borrowers');
+const backupRouter = require('./routes/backup');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -46,6 +47,7 @@ app.use('/api/sales', salesRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/borrowers', borrowersRouter);
+app.use('/api/backup', backupRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

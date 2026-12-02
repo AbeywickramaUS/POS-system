@@ -1,27 +1,55 @@
 import React from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { FiGrid, FiShoppingCart, FiPackage, FiSettings, FiAlertTriangle, FiFileText, FiUsers } from 'react-icons/fi';
-import { reportsAPI } from '../../utils/api';
+import { toast } from 'react-toastify';
+import { productsAPI } from '../../utils/api';
 
 export default function Sidebar() {
-  const location = useLocation();
+  const navigate = useNavigate();
   const [lowStockCount, setLowStockCount] = React.useState(0);
 
   React.useEffect(() => {
-    loadLowStockCount();
-    // Refresh every 30 seconds
-    const interval = setInterval(loadLowStockCount, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    let cancelled = false;
+    let timer;
+    let previous = new Set();
 
-  const loadLowStockCount = async () => {
-    try {
-      const { data } = await reportsAPI.getDailySummary();
-      setLowStockCount(data.lowStockCount || 0);
-    } catch (err) {
-      // Silently fail — server may not be ready yet
+    async function checkStock() {
+      try {
+        const ids = new Set();
+        const newNames = [];
+        let page = 1;
+        let pages;
+        do {
+          const { data } = await productsAPI.getAll({ lowStock: true, page, limit: 100 });
+          if (cancelled) return;
+          for (const item of data.products) {
+            if (!previous.has(item._id) && !ids.has(item._id)) newNames.push(item.name);
+            ids.add(item._id);
+          }
+          pages = data.totalPages;
+          page++;
+        } while (page <= pages);
+        previous = ids;
+        setLowStockCount(ids.size);
+        if (newNames.length) {
+          const message = newNames.slice(0, 3).join(', ') +
+            (newNames.length > 3 ? ' and ' + (newNames.length - 3) + ' more' : '');
+          toast.error(<div>
+            <strong>Low stock</strong>
+            <p>{message}</p>
+            <button type="button" className="btn btn-secondary btn-sm"
+              onClick={() => navigate('/inventory?lowStock=true')}>View low-stock items</button>
+          </div>, { autoClose: 8000 });
+        }
+      } catch {
+        // Keep the last successful stock snapshot until the next check.
+      } finally {
+        if (!cancelled) timer = setTimeout(checkStock, 30000);
+      }
     }
-  };
+    checkStock();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, []);
 
   const navItems = [
     { path: '/dashboard', label: 'Dashboard', icon: <FiGrid /> },

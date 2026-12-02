@@ -405,3 +405,5 @@ Added the Open POS welcome button, checkout label and total animations, and redu
 ## December 2, 2026 — Admin access, sales carts and reporting
 
 Added administrator sign-in, password visibility, a post-login welcome screen and sign-out in Settings. Added persistent customer carts, unified product search, print retries, historical receipt reprinting and borrower ledger PDF export. Dashboard updates include daily sales and estimated profit, selectable periods and inventory shortcuts. Settings now supports light and dark mode.
+
+Added an in-app low-stock notification with product names and a shortcut to filtered inventory. The sidebar checks every 30 seconds and alerts again when a restocked product falls low.

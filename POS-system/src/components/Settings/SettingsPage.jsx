@@ -1,7 +1,7 @@
 import { buildReceiptHtml } from '../../utils/receiptHtml.mjs';
 import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
-import { FiSave, FiPrinter, FiInfo, FiCheckCircle } from 'react-icons/fi';
+import { FiSun, FiMoon, FiSave, FiPrinter, FiInfo, FiCheckCircle } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { settingsAPI } from '../../utils/api';
 
@@ -19,7 +19,7 @@ const testSale = {
         createdAt: new Date().toISOString()
       };
 
-export default function SettingsPage() {
+export default function SettingsPage({ theme, onThemeChange, onLogout }) {
   const [form, setForm] = React.useState({
     shopName: '',
     shopNameSinhala: '',
@@ -65,7 +65,7 @@ export default function SettingsPage() {
   const loadPrinters = async () => {
     if (window.electronAPI) {
       try {
-        const list = await window.electronAPI.getPrinters();
+        const list = await window.electronAPI.getPrinters(sessionStorage.getItem('pos.admin.token'));
         setPrinters(list);
       } catch (err) {
         // Ignore
@@ -125,6 +125,18 @@ export default function SettingsPage() {
 
   return (
     <div className="animate-fade-in">
+      <section className="settings-section appearance-settings" aria-labelledby="appearance-heading">
+        <h3 id="appearance-heading">Appearance</h3>
+        <div className="theme-options" role="group" aria-label="Color mode">
+          {['light', 'dark'].map(mode => (
+            <button type="button" key={mode} aria-pressed={theme === mode}
+              className={theme === mode ? 'btn btn-primary' : 'btn btn-secondary'}
+              onClick={() => onThemeChange(mode)}>
+              {mode === 'light' ? <><FiSun /> Light</> : <><FiMoon /> Dark</>}
+            </button>
+          ))}
+        </div>
+      </section>
       <form onSubmit={handleSave}>
         <div className="settings-grid">
           {/* Shop Information */}
@@ -280,6 +292,7 @@ export default function SettingsPage() {
           </button>
         </div>
       </form>
+      <button type="button" className="btn btn-secondary" style={{ marginTop: 20 }} onClick={onLogout}>Sign out</button>
     </div>
   );
 }

@@ -28,12 +28,21 @@ const generateInvoiceNo = async () => {
 };
 
 // POST /api/sales/checkout — process a sale (cash or credit)
+const pendingCheckouts = new Set();
 router.post('/checkout', async (req, res) => {
+  const checkoutId = req.body.checkoutId;
+  if (checkoutId && (typeof checkoutId !== 'string' || !/^[a-f0-9]{24}$/.test(checkoutId))) return res.status(400).json({ error: 'Invalid checkout ID' });
+  if (checkoutId && pendingCheckouts.has(checkoutId)) return res.status(425).json({ error: 'Checkout is still processing' });
+  if (checkoutId) pendingCheckouts.add(checkoutId);
   const reservedStock = [];
   let savedSale = null;
   let updatedBorrower = null;
   let savedLoanTx = null;
   try {
+    if (checkoutId) {
+      const existing = await Sale.findById(checkoutId);
+      if (existing) return res.json(existing);
+    }
     const {
       items,
       orderDiscount = 0,
@@ -173,6 +182,7 @@ router.post('/checkout', async (req, res) => {
       reservedStock.push(item);
     }
     const sale = new Sale({
+      ...(checkoutId ? { _id: checkoutId } : {}),
       invoiceNo,
       items: saleItems,
       subtotal,
@@ -250,6 +260,8 @@ router.post('/checkout', async (req, res) => {
       console.error('Checkout rollback failed:', rollbackError);
     }
     res.status(error.status || (error.code === 11000 ? 409 : 500)).json({ error: error.message });
+  } finally {
+    if (checkoutId) pendingCheckouts.delete(checkoutId);
   }
 });
 

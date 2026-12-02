@@ -1,11 +1,12 @@
+import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
 import {
   FiFileText, FiSearch, FiCalendar, FiTrash2, FiEye,
   FiX, FiChevronLeft, FiChevronRight, FiAlertTriangle,
-  FiDownload, FiShoppingBag
+  FiDownload, FiPrinter, FiShoppingBag
 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
-import { salesAPI } from '../../utils/api';
+import { salesAPI, settingsAPI } from '../../utils/api';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = React.useState([]);
@@ -26,6 +27,22 @@ export default function InvoicesPage() {
   const [showDetail, setShowDetail] = React.useState(false);
   const [loadingDetail, setLoadingDetail] = React.useState(false);
 
+  const [printing, setPrinting] = React.useState(false);
+  async function reprintInvoice() {
+    if (!selectedInvoice || printing) return;
+    setPrinting(true);
+    try {
+      const { data: settings } = await settingsAPI.get();
+      const result = await printSaleReceipt({ sale: selectedInvoice, settings });
+      if (!result.success) throw new Error(result.error || 'Printer could not accept the receipt');
+      toast.success('Receipt sent to printer');
+    } catch (error) {
+      toast.error(error.message || 'Could not print receipt');
+    } finally {
+      setPrinting(false);
+    }
+  }
+
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = React.useState(null);
   const [deleting, setDeleting] = React.useState(false);
@@ -38,7 +55,7 @@ export default function InvoicesPage() {
     setLoading(true);
     try {
       const params = { page, limit };
-      if (startDate) params.startDate = startDate;
+      if (startDate) params.startDate = startDate + 'T00:00:00+05:30';
       if (endDate) params.endDate = endDate;
       if (paymentTypeFilter !== 'all') params.paymentType = paymentTypeFilter;
       const { data } = await salesAPI.getAll(params);
@@ -535,6 +552,9 @@ export default function InvoicesPage() {
                 </div>
 
                 <div className="modal-footer">
+                  {!selectedInvoice.voidedAt && !selectedInvoice.voiding && <button className="btn btn-primary" disabled={printing} onClick={reprintInvoice}>
+                    <FiPrinter /> {printing ? 'Printing…' : 'Reprint receipt'}
+                  </button>}
                   {!selectedInvoice.voidedAt && !selectedInvoice.voiding && <button
                     className="btn btn-danger btn-sm"
                     onClick={() => {

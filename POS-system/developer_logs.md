@@ -401,3 +401,7 @@ On November 30, local `main` contained feature commit `99616d5`. GitHub `main` s
 ## December 1, 2026 — POS interface updates
 
 Added the Open POS welcome button, checkout label and total animations, and reduced-motion support for page navigation and button presses. Updated the POS to a white and blue theme with red stock alerts. The production frontend build passed.
+
+## December 2, 2026 — Admin access, sales carts and reporting
+
+Added administrator sign-in, password visibility, a post-login welcome screen and sign-out in Settings. Added persistent customer carts, unified product search, print retries, historical receipt reprinting and borrower ledger PDF export. Dashboard updates include daily sales and estimated profit, selectable periods and inventory shortcuts. Settings now supports light and dark mode.

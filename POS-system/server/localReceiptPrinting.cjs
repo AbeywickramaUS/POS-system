@@ -10,7 +10,7 @@ function localReceiptPrinting() {
   }, express.json({ limit: '128kb' }), async (req, res) => {
     try {
       const api = async route => {
-        const r = await fetch('http://127.0.0.1:3001/api/' + route, { headers: { Origin: req.headers.origin } });
+        const r = await fetch('http://127.0.0.1:3001/api/' + route, { headers: { Origin: req.headers.origin, Authorization: req.get('Authorization') || '' } });
         if (!r.ok) throw new Error('Could not load ' + route);
         return r.json();
       };

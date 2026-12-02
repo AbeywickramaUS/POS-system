@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React from 'react';
 import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiArrowUp, FiArrowDown, FiPackage } from 'react-icons/fi';
 import { toast } from 'react-toastify';
@@ -11,7 +12,16 @@ export default function InventoryPage() {
   const [search, setSearch] = React.useState('');
   const [categoryFilter, setCategoryFilter] = React.useState('all');
   const [categories, setCategories] = React.useState([]);
-  const [showLowStock, setShowLowStock] = React.useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showLowStock = searchParams.get('lowStock') === 'true';
+
+  function toggleLowStock() {
+    const next = new URLSearchParams(searchParams);
+    if (showLowStock) next.delete('lowStock');
+    else next.set('lowStock', 'true');
+    setPage(1);
+    setSearchParams(next, { replace: true });
+  }
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(1);
 
@@ -228,7 +238,8 @@ export default function InventoryPage() {
 
           <button
             className={`btn btn-sm ${showLowStock ? 'btn-danger' : 'btn-secondary text-danger'}`}
-            onClick={() => { setShowLowStock(!showLowStock); setPage(1); }}
+            aria-pressed={showLowStock}
+            onClick={toggleLowStock}
           >
             ⚠ Low Stock
           </button>

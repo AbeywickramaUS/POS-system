@@ -9,17 +9,26 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
+  const token = sessionStorage.getItem('pos.admin.token');
+  if (token) config.headers.Authorization = 'Bearer ' + token;
   if (window.electronAPI?.getApiToken) {
     config.headers['X-POS-API-Token'] = await window.electronAPI.getApiToken();
   }
   return config;
 });
 
+api.interceptors.response.use(response => response, error => {
+  if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('pos-session-ended'));
+  }
+  return Promise.reject(error);
+});
+
 // Products API
 export const productsAPI = {
   getAll: (params) => api.get('/products', { params }),
   getById: (id) => api.get(`/products/${id}`),
-  getByBarcode: (barcode) => api.get(`/products/barcode/${barcode}`),
+  getByBarcode: (barcode) => api.get(`/products/barcode/${encodeURIComponent(barcode)}`),
   getCategories: () => api.get('/products/categories'),
   create: (data) => api.post('/products', data),
   update: (id, data) => api.put(`/products/${id}`, data),
@@ -57,6 +66,7 @@ export const borrowersAPI = {
   create: (data) => api.post('/borrowers', data),
   update: (id, data) => api.put(`/borrowers/${id}`, data),
   delete: (id, params) => api.delete(`/borrowers/${id}`, { params }),
+  saveStatement: (id, type) => api.post(`/borrowers/${id}/statement-pdf`, { type }, { timeout: 90000 }),
   getTransactions: (id, params) => api.get(`/borrowers/${id}/transactions`, { params }),
   recordPayment: (id, data) => api.post(`/borrowers/${id}/payments`, data),
   recordManualLoan: (id, data) => api.post(`/borrowers/${id}/manual-loan`, data)

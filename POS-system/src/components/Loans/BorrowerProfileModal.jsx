@@ -10,6 +10,7 @@ import RecordPaymentModal from './RecordPaymentModal';
 import ManualLoanModal from './ManualLoanModal';
 
 export default function BorrowerProfileModal({ borrowerId, onProfileUpdated, onEditBorrower, onClose }) {
+  const [printing, setPrinting] = React.useState(false);
   const [data, setData] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [filterType, setFilterType] = React.useState('all');
@@ -46,8 +47,17 @@ export default function BorrowerProfileModal({ borrowerId, onProfileUpdated, onE
     if (onProfileUpdated) onProfileUpdated();
   };
 
-  const handlePrintStatement = () => {
-    window.print();
+  const handlePrintStatement = async () => {
+    if (printing) return;
+    setPrinting(true);
+    try {
+      const { data } = await borrowersAPI.saveStatement(borrowerId, filterType);
+      toast.success('Saved to Downloads: ' + data.filename);
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Could not save the borrower PDF.');
+    } finally {
+      setPrinting(false);
+    }
   };
 
   if (loading || !data) {
@@ -133,10 +143,11 @@ export default function BorrowerProfileModal({ borrowerId, onProfileUpdated, onE
               </button>
               <button
                 className="btn btn-sm btn-secondary"
+                disabled={printing}
                 onClick={handlePrintStatement}
-                title="Print Statement"
+                title="Save the selected ledger to Downloads"
               >
-                <FiPrinter /> Print
+                <FiPrinter /> {printing ? 'Preparing…' : 'Save ledger PDF'}
               </button>
               <button className="btn btn-icon btn-ghost" onClick={onClose}><FiX /></button>
             </div>

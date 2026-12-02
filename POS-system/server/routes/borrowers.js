@@ -4,6 +4,25 @@ const Borrower = require('../models/Borrower');
 const LoanTransaction = require('../models/LoanTransaction');
 const Sale = require('../models/Sale');
 
+const { saveBorrowerLedger, types } = require('../saveBorrowerLedger.cjs');
+
+router.post('/:id/statement-pdf', async (req, res) => {
+  try {
+    const filter = req.body.type || 'all';
+    if (!Object.hasOwn(types, filter)) return res.status(400).json({ error: 'Invalid ledger filter' });
+    const borrower = await Borrower.findById(req.params.id).lean();
+    if (!borrower) return res.status(404).json({ error: 'Borrower not found' });
+    const query = { borrower: borrower._id };
+    if (filter !== 'all') query.type = filter;
+    const rows = await LoanTransaction.find(query).sort({ date: -1, createdAt: -1, _id: -1 }).lean();
+    const filename = await saveBorrowerLedger(borrower, rows, filter);
+    res.json({ filename });
+  } catch (error) {
+    console.error('Borrower PDF export failed:', error.code || error.name);
+    res.status(500).json({ error: 'Could not save the PDF. Check that Edge or Chrome is installed and Downloads is writable.' });
+  }
+});
+
 // GET /api/borrowers/stats — overall loan & credit statistics
 router.get('/stats', async (req, res) => {
   try {

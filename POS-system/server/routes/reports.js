@@ -52,42 +52,40 @@ router.get('/daily-summary', async (req, res) => {
 // GET /api/reports/daily-chart — sales totals for last N days
 router.get('/daily-chart', async (req, res) => {
   try {
-    const { days = 30 } = req.query;
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - parseInt(days));
-    startDate.setHours(0, 0, 0, 0);
-
-    const result = await Sale.aggregate([
-      { $match: { createdAt: { $gte: startDate }, voidedAt: null, voiding: { $ne: true } } },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: '%Y-%m-%d', date: '$createdAt' }
-          },
-          total: { $sum: '$grandTotal' },
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
-
-    // Fill in missing days with 0
-    const chartData = [];
-    const current = new Date(startDate);
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-
-    while (current <= today) {
-      const dateStr = current.toISOString().slice(0, 10);
-      const found = result.find(r => r._id === dateStr);
-      chartData.push({
-        date: dateStr,
-        total: found ? found.total : 0,
-        count: found ? found.count : 0
-      });
-      current.setDate(current.getDate() + 1);
+    const days = Number(req.query.days ?? 30);
+    if (!Number.isInteger(days) || days < 1 || days > 366) {
+      return res.status(400).json({ error: 'Choose between 1 and 366 days.' });
     }
-
+    const dayMs = 86400000;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
+    const end = new Date(Date.parse(today + 'T00:00:00+05:30') + dayMs);
+    const start = new Date(end.getTime() - days * dayMs);
+    const rows = await Sale.aggregate([
+      { $match: { createdAt: { $gte: start, $lt: end }, voidedAt: null, voiding: { $ne: true } } },
+      { $lookup: { from: Product.collection.name, localField: 'items.product', foreignField: '_id', as: 'products' } },
+      { $project: {
+        grandTotal: 1, createdAt: 1,
+        costs: { $map: { input: '$items', as: 'item', in: {
+          $let: { vars: { product: { $arrayElemAt: [{ $filter: {
+            input: '$products', as: 'p', cond: { $eq: ['$$p._id', '$$item.product'] }
+          } }, 0] } }, in: { $multiply: ['$$item.quantity', { $ifNull: ['$$product.costPrice', null] }] } }
+        } } }
+      } },
+      { $group: {
+        _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Colombo' } },
+        total: { $sum: '$grandTotal' }, cost: { $sum: { $sum: '$costs' } },
+        missingCosts: { $max: { $in: [null, '$costs'] } }, count: { $sum: 1 }
+      } }
+    ]);
+    const byDay = new Map(rows.map(row => [row._id, row]));
+    const chartData = Array.from({ length: days }, (_, index) => {
+      const date = new Date(Date.parse(today) - (days - 1 - index) * dayMs).toISOString().slice(0, 10);
+      const row = byDay.get(date);
+      return {
+        date, total: row?.total ?? 0, count: row?.count ?? 0,
+        estimatedProfit: row?.missingCosts ? null : (row?.total ?? 0) - (row?.cost ?? 0)
+      };
+    });
     res.json(chartData);
   } catch (error) {
     res.status(500).json({ error: error.message });

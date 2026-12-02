@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React from 'react';
 import {
   FiDollarSign, FiShoppingBag, FiPackage, FiAlertTriangle,
@@ -24,13 +25,13 @@ ChartJS.register(
   LineElement, Title, Tooltip, Legend, Filler
 );
 
-export default function ReportsPage() {
+export default function ReportsPage({ theme }) {
   const [summary, setSummary] = React.useState(null);
   const [chartData, setChartData] = React.useState([]);
   const [topProducts, setTopProducts] = React.useState([]);
   const [lowStockProducts, setLowStockProducts] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
-  const [days, setDays] = React.useState(30);
+  const [days, setDays] = React.useState(1);
 
   React.useEffect(() => {
     loadAll();
@@ -66,6 +67,12 @@ export default function ReportsPage() {
     );
   }
 
+  const money = value => 'Rs. ' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hasReport = chartData.length === days;
+  const periodSales = chartData.reduce((sum, day) => sum + day.total, 0);
+  const hasProfit = hasReport && chartData.every(day => Number.isFinite(day.estimatedProfit));
+  const periodProfit = hasProfit ? chartData.reduce((sum, day) => sum + day.estimatedProfit, 0) : null;
+
   // Chart config
   const salesChartData = {
     labels: chartData.map(d => {
@@ -77,7 +84,7 @@ export default function ReportsPage() {
         label: 'Revenue (Rs.)',
         data: chartData.map(d => d.total),
         backgroundColor: 'rgba(29, 78, 216, 0.3)',
-        borderColor: '#1d4ed8',
+        borderColor: theme === 'dark' ? '#80afff' : '#1d4ed8',
         borderWidth: 2,
         borderRadius: 4,
         fill: true,
@@ -86,15 +93,16 @@ export default function ReportsPage() {
     ]
   };
 
+  const dark = theme === "dark";
   const chartOptions = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: '#ffffff',
-        titleColor: '#172e4b',
-        bodyColor: '#415973',
+        backgroundColor: dark ? '#192940' : '#ffffff',
+        titleColor: dark ? '#edf4ff' : '#172e4b',
+        bodyColor: dark ? '#c5d5e9' : '#415973',
         borderColor: 'rgba(148,163,184,0.12)',
         borderWidth: 1,
         padding: 12,
@@ -107,12 +115,12 @@ export default function ReportsPage() {
     scales: {
       x: {
         grid: { color: 'rgba(100,125,155,0.18)' },
-        ticks: { color: '#64748b', maxTicksLimit: 15, font: { size: 11 } }
+        ticks: { color: dark ? '#a4b8d0' : '#64748b', maxTicksLimit: 15, font: { size: 11 } }
       },
       y: {
         grid: { color: 'rgba(100,125,155,0.18)' },
         ticks: {
-          color: '#64748b',
+          color: dark ? '#a4b8d0' : '#64748b',
           font: { size: 11 },
           callback: (val) => `Rs.${val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val}`
         }
@@ -156,15 +164,15 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        <div className="stat-card">
+        <Link className="stat-card stat-link" to="/inventory">
           <div className="stat-icon products"><FiPackage /></div>
           <div className="stat-info">
             <h3>{summary?.totalProducts || 0}</h3>
             <p>Total Products</p>
           </div>
-        </div>
+        </Link>
 
-        <div className="stat-card">
+        <Link className="stat-card stat-link" to="/inventory?lowStock=true">
           <div className={summary?.lowStockCount > 0 ? "stat-icon stock-alert" : "stat-icon products"}><FiAlertTriangle /></div>
           <div className="stat-info">
             <h3 className={summary?.lowStockCount > 0 ? 'text-danger' : ''}>
@@ -172,7 +180,7 @@ export default function ReportsPage() {
             </h3>
             <p className={summary?.lowStockCount > 0 ? "text-danger" : undefined}>Low Stock Items</p>
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Sales Chart */}
@@ -180,20 +188,34 @@ export default function ReportsPage() {
         <div className="card-header">
           <div>
             <div className="card-title">Sales Overview</div>
-            <div className="card-subtitle">Daily revenue for the last {days} days</div>
+            <div className="card-subtitle">{days === 1 ? 'Today' : `Last ${days} days, including today`}</div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            {[7, 14, 30].map(d => (
+            {[1, 7, 14, 30].map(d => (
               <button
                 key={d}
                 className={`btn btn-sm ${days === d ? 'btn-primary' : 'btn-secondary'}`}
+                aria-pressed={days === d}
                 onClick={() => setDays(d)}
               >
-                {d}d
+                {d}D
               </button>
             ))}
           </div>
         </div>
+        <dl style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 36px', margin: '12px 0 18px' }}>
+          <div>
+            <dt className="text-muted">Sales after discounts</dt>
+            <dd style={{ fontSize: 20, fontWeight: 700 }}>{hasReport ? money(periodSales) : 'Unavailable'}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Estimated gross profit</dt>
+            <dd style={{ fontSize: 20, fontWeight: 700 }} className={periodProfit < 0 ? 'text-danger' : ''}>
+              {hasProfit ? money(periodProfit) : 'Unavailable'}
+            </dd>
+            <small className="text-muted">{hasReport && !hasProfit ? 'Missing product cost for this period' : 'Based on current product costs, before expenses'}</small>
+          </div>
+        </dl>
         <div className="chart-container">
           <Line data={salesChartData} options={chartOptions} />
         </div>

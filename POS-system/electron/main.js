@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('node:url');
 const { startServer, getApiToken } = require('../server/index');
+const { validSession } = require('../server/adminAuth');
 const { printReceipt } = require('./printer');
 
 let mainWindow;
@@ -63,7 +64,8 @@ ipcMain.handle('get-api-token', (event) => {
   }
   return getApiToken();
 });
-ipcMain.handle('print-receipt', async (event, saleData) => {
+ipcMain.handle('print-receipt', async (event, saleData, token) => {
+  if (event.sender !== mainWindow?.webContents || !validSession(token)) return { success: false, error: 'Admin sign-in required.' };
   try {
     await printReceipt(saleData);
     return { success: true };
@@ -73,7 +75,8 @@ ipcMain.handle('print-receipt', async (event, saleData) => {
   }
 });
 
-ipcMain.handle('get-printers', async () => {
+ipcMain.handle('get-printers', async (event, token) => {
+  if (event.sender !== mainWindow?.webContents || !validSession(token)) return [];
   try {
     const printers = await mainWindow.webContents.getPrintersAsync();
     return printers.map(p => ({

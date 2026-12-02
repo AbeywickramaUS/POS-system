@@ -1,9 +1,10 @@
+import { useCartDraft, useCartList } from './cartDraft';
 import CheckoutAmount from './CheckoutAmount';
 import CheckoutLabel from './CheckoutLabel';
 import { printSaleReceipt } from '../../utils/printSaleReceipt';
 import React from 'react';
 import {
-  FiSearch, FiTrash2, FiMinus, FiPlus, FiShoppingCart,
+  FiSearch, FiMinus, FiPlus, FiShoppingCart,
   FiPrinter, FiCheckCircle, FiXCircle, FiDollarSign,
   FiUser, FiUsers, FiCreditCard, FiAlertCircle
 } from 'react-icons/fi';
@@ -30,18 +31,65 @@ function getSubUnits(unit) {
 }
 
 export default function SalesPage() {
-  const [cart, setCart] = React.useState([]);
-  const [orderDiscount, setOrderDiscount] = React.useState(0);
-  const [cashReceived, setCashReceived] = React.useState('');
+  const { carts, activeId, select, addCart } = useCartList();
+  const [lastSale, setLastSale] = React.useState(null);
+  const [showSuccess, setShowSuccess] = React.useState(false);
+  const [cartQuery, setCartQuery] = React.useState('');
+  const query = cartQuery.trim().toLowerCase();
+  const matches = carts.filter(cart =>
+    cart.name.toLowerCase().includes(query) || String(cart.number) === query || ('cart ' + cart.number) === query
+  );
+  function openCart(id) {
+    if (!id) return;
+    select(id);
+    setCartQuery('');
+  }
+  return (
+    <div className="animate-fade-in">
+      <div className="card" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+        <label htmlFor="customer-cart"><strong>Customer cart</strong></label>
+        <input type="search" className="form-input" style={{ width: 235, maxWidth: '100%' }}
+          aria-label="Search customer carts by name or number" placeholder="Customer name or cart number"
+          value={cartQuery} onChange={event => setCartQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Escape') setCartQuery('');
+            if (event.key === 'Enter' && query && matches.length) {
+              event.preventDefault();
+              openCart((matches.find(cart => String(cart.number) === query) || matches[0]).id);
+            }
+          }} />
+        <select id="customer-cart" className="form-select" style={{ width: 'auto', maxWidth: '100%' }}
+          value={query ? "" : activeId} onChange={event => openCart(event.target.value)}>
+          {query && <option value="" disabled>{matches.length ? "Select a matching cart" : "No matching carts"}</option>}
+          {matches.map(cart => <option key={cart.id} value={cart.id}>
+            {cart.name ? cart.name + ' · ' : ''}Cart {cart.number} · {cart.cart.length} {cart.cart.length === 1 ? 'item' : 'items'}{cart.pendingSale ? ' · Awaiting print' : ''}
+          </option>)}
+        </select>
+        <button type="button" className="btn btn-secondary" onClick={() => { setCartQuery(''); addCart(); }}><FiPlus /> New customer cart</button>
+      </div>
+      <CustomerCart key={activeId} id={activeId} cartsCanClose={carts.length > 1} {...{ lastSale, setLastSale, showSuccess, setShowSuccess }} />
+    </div>
+  );
+}
+
+function CustomerCart({ id, cartsCanClose, lastSale, setLastSale, showSuccess, setShowSuccess }) {
+  const { draft, checkingOut, setField, updateDraft, setDraftBusy } = useCartDraft(id);
+  const { cart, orderDiscount, cashReceived, customerType, selectedBorrowerId, upfrontPaid, pendingSale, checkoutId } = draft;
+  const setCart = setField('cart');
+  const setOrderDiscount = setField('orderDiscount');
+  const setCashReceived = setField('cashReceived');
 
   // Customer Type — default 'cash' as requested
-  const [customerType, setCustomerType] = React.useState('cash'); // 'cash' | 'credit'
+  const setCustomerType = setField('customerType');
   const [borrowers, setBorrowers] = React.useState([]);
-  const [selectedBorrowerId, setSelectedBorrowerId] = React.useState('');
-  const [upfrontPaid, setUpfrontPaid] = React.useState('');
+  const setSelectedBorrowerId = setField('selectedBorrowerId');
+  const setUpfrontPaid = setField('upfrontPaid');
   const [showQuickBorrowerModal, setShowQuickBorrowerModal] = React.useState(false);
 
-  const [barcodeInput, setBarcodeInput] = React.useState('');
+  const suggestionTimer = React.useRef(null);
+  const manualSelection = React.useRef(false);
+  React.useEffect(() => () => { clearTimeout(suggestionTimer.current); searchRequest.current++; }, []);
   const barcodeRef = React.useRef(null);
 
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -56,9 +104,7 @@ export default function SalesPage() {
     if (showSearch) activeOption.current?.scrollIntoView({ block: 'nearest' });
   }, [selectedResult, showSearch]);
 
-  const [checkingOut, setCheckingOut] = React.useState(false);
-  const [lastSale, setLastSale] = React.useState(null);
-  const [showSuccess, setShowSuccess] = React.useState(false);
+
 
   const [settings, setSettings] = React.useState(null);
 
@@ -98,51 +144,80 @@ export default function SalesPage() {
 
   const focusBarcode = () => setTimeout(() => barcodeRef.current?.focus(), 100);
 
-  // ── Barcode ──────────────────────────────────────────────
-  const handleBarcodeSubmit = async (e) => {
-    e.preventDefault();
-    const barcode = barcodeInput.trim();
-    if (!barcode) return;
-    try {
-      const { data: product } = await productsAPI.getByBarcode(barcode);
-      addToCart(product);
-    } catch (err) {
-      toast.error(err.response?.status === 404 ? `Product not found: ${barcode}` : 'Lookup failed');
-    }
-    setBarcodeInput('');
-    focusBarcode();
-  };
-
-  // ── Search ───────────────────────────────────────────────
-  const handleSearch = async (query) => {
-    const request = ++searchRequest.current;
-    setSelectedResult(0);
-    setSearchResults([]);
-    setShowSearch(false);
-    setSearchQuery(query);
-    if (query.length < 2) { setSearchResults([]); setShowSearch(false); return; }
-    try {
-      const { data } = await productsAPI.getAll({ search: query, limit: 10 });
-      if (request !== searchRequest.current) return;
-      setSearchResults(data.products);
-      setShowSearch(true);
-    } catch {}
+  const findProducts = async query => {
+    // The inventory API accepts a regex. Treat the cashier's input as literal text.
+    const search = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const { data } = await productsAPI.getAll({ search, limit: 10 });
+    return data.products;
   };
 
   const closeSearch = () => {
+    clearTimeout(suggestionTimer.current);
     searchRequest.current++;
     setShowSearch(false);
+  };
+
+  const resetSearch = () => {
+    closeSearch();
+    setSearchResults([]);
+    setSearchQuery('');
+    manualSelection.current = false;
+  };
+
+  const handleSearch = value => {
+    closeSearch();
+    const request = searchRequest.current;
+    const query = value.trim();
+    setSearchQuery(value);
+    setSearchResults([]);
+    setSelectedResult(0);
+    manualSelection.current = false;
+    if (!query) return;
+    suggestionTimer.current = setTimeout(async () => {
+      try {
+        const matches = await findProducts(query);
+        if (request !== searchRequest.current) return;
+        const exact = matches.findIndex(product => product.barcode === query);
+        setSelectedResult(Math.max(0, exact));
+        setSearchResults(matches);
+        setShowSearch(true);
+      } catch {
+        if (request === searchRequest.current) toast.error('Could not search products');
+      }
+    }, 140);
+  };
+
+  const submitProduct = async query => {
+    const selected = showSearch ? searchResults[selectedResult] : null;
+    const useSelection = selected && (manualSelection.current || selected.barcode === query);
+    // Clear before lookup so the next scan can start while this one is in flight.
+    resetSearch();
+    if (useSelection) { addToCart(selected); return; }
+    try {
+      let product;
+      try {
+        product = (await productsAPI.getByBarcode(query)).data;
+      } catch (error) {
+        if (error.response?.status !== 404) throw error;
+        product = selected || (await findProducts(query))[0];
+      }
+      if (product) addToCart(product);
+      else toast.error('No product found for ' + query);
+    } catch {
+      toast.error('Product lookup failed for ' + query);
+    }
   };
 
   const handleSearchKey = event => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') { closeSearch(); return; }
-    if (!showSearch || !searchResults.length) return;
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (!event.repeat) addToCart(searchResults[selectedResult]);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const query = event.currentTarget.value.trim();
+      if (query && !event.repeat) submitProduct(query);
+    } else if (showSearch && searchResults.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
+      manualSelection.current = true;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setSelectedResult(index => Math.max(0, Math.min(searchResults.length - 1, index + step)));
     }
@@ -199,9 +274,6 @@ export default function SalesPage() {
       }
       return [...prev, buildCartItem(product)];
     });
-    closeSearch();
-    setSearchResults([]);
-    setSearchQuery('');
   };
 
   const updateSubUnit = (productId, subLabel) => {
@@ -263,16 +335,9 @@ export default function SalesPage() {
         : i
     ));
 
-  const removeFromCart = (productId) =>
-    setCart(prev => prev.filter(i => i.productId !== productId));
 
   const clearCart = () => {
-    setCart([]);
-    setOrderDiscount(0);
-    setCashReceived('');
-    setUpfrontPaid('');
-    setCustomerType('cash'); // Reset to default 'cash'
-    setSelectedBorrowerId('');
+    updateDraft(null);
     focusBarcode();
   };
 
@@ -303,8 +368,8 @@ export default function SalesPage() {
 
   // ── Checkout ─────────────────────────────────────────────
   const handleCheckout = async () => {
-    if (!canCheckout) return;
-    setCheckingOut(true);
+    if (checkingOut || (!canCheckout && !checkoutId && !pendingSale)) return;
+    setDraftBusy(true);
     try {
       const saleData = {
         items: cart.map(item => ({
@@ -318,19 +383,26 @@ export default function SalesPage() {
         borrowerId: customerType === 'credit' ? selectedBorrowerId : null,
         cashReceived: customerType === 'credit' ? upfrontNum : cashNum
       };
-      const { data: sale } = await salesAPI.checkout(saleData);
-      setLastSale(sale);
-      setShowSuccess(true);
-      loadBorrowers(); // Refresh borrower balances
-
-      clearCart();
-      try {
-        const result = await printSaleReceipt({ sale, settings });
-        if (!result.success) toast.warning('Sale saved. Printing failed: ' + result.error);
-      } catch (error) {
-        toast.warning('Sale saved. Printing failed: ' + error.message);
+      let sale = pendingSale;
+      if (!sale) {
+        const id = checkoutId || Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('');
+        updateDraft({ checkoutId: id });
+        const response = await salesAPI.checkout({ ...saleData, checkoutId: id });
+        sale = response.data;
+        updateDraft({ pendingSale: sale });
       }
-
+      setLastSale(sale);
+      try {
+        const currentSettings = (await settingsAPI.get()).data;
+        const result = await printSaleReceipt({ sale, settings: currentSettings });
+        if (!result.success) throw new Error(result.error || 'Printer did not accept the receipt');
+      } catch (error) {
+        toast.warning('Invoice saved. Retry receipt printing: ' + error.message);
+        return;
+      }
+      clearCart();
+      setShowSuccess(true);
+      loadBorrowers();
       toast.success(
         customerType === 'credit'
           ? `Credit sale completed! Charged to ${sale.borrowerName}. Invoice: ${sale.invoiceNo}`
@@ -338,9 +410,10 @@ export default function SalesPage() {
       );
       setTimeout(() => setShowSuccess(false), 3500);
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Checkout failed');
+      if ([400, 404, 409, 422].includes(err.response?.status)) updateDraft({ checkoutId: null });
+      toast.error(err.response?.data?.error || 'Could not confirm checkout. Retry with the same cart.');
     } finally {
-      setCheckingOut(false);
+      setDraftBusy(false);
     }
   };
 
@@ -357,13 +430,19 @@ export default function SalesPage() {
   return (
     <div className="animate-fade-in">
 
-      {/* Barcode input */}
-      <form onSubmit={handleBarcodeSubmit} className="barcode-input-wrapper">
-        <FiSearch className="icon" />
-        <input ref={barcodeRef} type="text" className="barcode-input"
-          placeholder="Scan barcode or type product code and press Enter..."
-          value={barcodeInput} onChange={e => setBarcodeInput(e.target.value)} autoFocus />
-      </form>
+      {(pendingSale || checkoutId) && <div className="card" role="status" style={{ marginBottom: 12 }}>
+        <p>{pendingSale ? 'Invoice ' + pendingSale.invoiceNo + ' is saved and awaiting receipt printing.' : 'Checking the saved checkout.'}</p>
+        <button className="btn btn-primary" disabled={checkingOut} onClick={handleCheckout}>
+          {pendingSale ? 'Retry receipt printing' : 'Resume checkout'}
+        </button>{' '}
+        <button className="btn btn-secondary" disabled={checkingOut} onClick={clearCart}>Clear cart</button>
+      </div>}
+      <fieldset disabled={checkingOut || !!pendingSale || !!checkoutId} style={{ border: 0, minWidth: 0, padding: 0 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        Customer name (optional)
+        <input className="form-input" style={{ width: 'auto' }} value={draft.name} maxLength={60}
+          placeholder={'Cart ' + draft.number} onChange={event => setField('name')(event.target.value)} />
+      </label>
 
       <div className="sales-layout">
 
@@ -374,9 +453,9 @@ export default function SalesPage() {
           <div style={{ padding: '16px 16px 0', position: 'relative' }}>
             <div className="search-bar" style={{ maxWidth: '100%' }}>
               <FiSearch className="icon" />
-              <input type="text" className="form-input"
-                placeholder="Search products by name..."
-                role="combobox" aria-label="Search products by name" aria-autocomplete="list"
+              <input ref={barcodeRef} autoFocus autoComplete="off" type="text" className="form-input"
+                placeholder="Search by item name, scan barcode, or type product code…"
+                role="combobox" aria-label="Search by item name, barcode, or product code" aria-autocomplete="list"
                 aria-controls="product-search-results" aria-expanded={showSearch && searchResults.length > 0}
                 aria-activedescendant={showSearch && searchResults.length ? 'product-option-' + selectedResult : undefined}
                 onKeyDown={handleSearchKey} onBlur={closeSearch}
@@ -396,14 +475,14 @@ export default function SalesPage() {
                 {searchResults.map((p, index) => (
                   <div key={p._id} role="option" id={'product-option-' + index}
                     ref={index === selectedResult ? activeOption : null}
-                    aria-selected={selectedResult === index} onMouseDown={e => e.preventDefault()} onClick={() => addToCart(p)}
+                    aria-selected={selectedResult === index} onMouseDown={e => e.preventDefault()} onClick={() => { resetSearch(); addToCart(p); barcodeRef.current?.focus(); }}
                     style={{
                       background: selectedResult === index ? 'var(--info-bg)' : undefined,
                       padding: '10px 16px', cursor: 'pointer', display: 'flex',
                       justifyContent: 'space-between', alignItems: 'center',
                       borderBottom: '1px solid var(--border-color)', transition: 'background 150ms'
                     }}
-                    onMouseMove={() => setSelectedResult(index)}>
+                    onMouseMove={() => { manualSelection.current = true; setSelectedResult(index); }}>
                     <div>
                       <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -425,6 +504,8 @@ export default function SalesPage() {
             )}
           </div>
 
+          {showSearch && !searchResults.length && <p role="status" style={{ padding: '4px 16px' }}>No matching products</p>}
+
           {/* Cart header */}
           <div style={{
             padding: '12px 16px', display: 'flex', justifyContent: 'space-between',
@@ -434,9 +515,9 @@ export default function SalesPage() {
               <FiShoppingCart />
               <span style={{ fontWeight: 600 }}>Cart ({cart.length} item{cart.length !== 1 ? 's' : ''})</span>
             </div>
-            {cart.length > 0 && (
+            {(cart.length > 0 || draft.name || cartsCanClose) && (
               <button className="btn btn-sm btn-ghost text-danger" onClick={clearCart}>
-                <FiXCircle /> Clear
+                <FiXCircle /> Clear cart
               </button>
             )}
           </div>
@@ -562,11 +643,7 @@ export default function SalesPage() {
                       Rs.{total.toFixed(2)}
                     </div>
 
-                    {/* Remove */}
-                    <button className="btn btn-icon btn-ghost text-danger"
-                      onClick={() => removeFromCart(item.productId)}>
-                      <FiTrash2 size={14} />
-                    </button>
+
                   </div>
                 );
               })
@@ -829,6 +906,7 @@ export default function SalesPage() {
         />
       )}
 
+      </fieldset>
       {/* Success overlay */}
       {showSuccess && lastSale && (
         <div style={{

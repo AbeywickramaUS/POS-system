@@ -36,6 +36,10 @@ app.use('/api', (req, res, next) => {
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedBrowserOrigins.has(origin) || origin === 'null') }));
 app.use(express.json({ limit: '10mb' }));
 
+const auth = require('./adminAuth');
+app.use('/api/auth', auth.router);
+app.use('/api', (req, res, next) => req.path === '/health' ? next() : auth.requireAdmin(req, res, next));
+
 // API Routes
 app.use('/api/products', productsRouter);
 app.use('/api/sales', salesRouter);

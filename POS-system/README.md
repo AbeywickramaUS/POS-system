@@ -41,6 +41,12 @@ To refund one product from an invoice, open the invoice and choose **Return an i
 
 Use **Correct stock** for expired, damaged, missing, or counted stock. Each correction records a signed quantity, reason, note, and cost estimate in the product history. A positive count correction uses the product's current cost as an estimate.
 
+## Suppliers and daily cash
+
+Create a supplier from **Suppliers** or directly while receiving a delivery. Each delivery records its own supplier, invoice number, quantity, unit cost, expiry date, and amount paid upfront. If one supplier invoice covers several products, allocate the payment among those product deliveries rather than entering the full amount on each. The unpaid amount increases that supplier's payable balance. Later payments are recorded in Suppliers. A return to a supplier removes stock from the specific delivery batch if enough units remain; it reduces the balance owed first, and any excess becomes a refund due from the supplier. Record a cash/bank refund when received, or apply refund credit to a later purchase. Existing batches from before this feature have no supplier identity and do not appear as supplier deliveries; add future deliveries normally. Do not re-receive old stock just to assign a supplier, as that would double inventory.
+
+**Daily Cash** compares the cash physically counted with opening cash plus recorded cash sales, customer refunds and voids, cash borrower repayments, supplier cash payments and refunds, and other signed cash movements. Card and bank payments are excluded. Record withdrawals and cash expenses as negative movements. The closing can be updated, with earlier counts retained. Cash count is an accounting check; no electronic drawer is required. Check the real cash movement at the shop because the POS cannot verify that a refund or payment was physically handed over.
+
 Checkout, void, item return, correction, and borrower ledger changes use transactions on the local replica set. A failed request aborts its database changes together. The shop-PC conversion and a database-backed checkout/return test remain required before relying on this in daily use.
 
 ## Nightly Google Drive backup (Windows)

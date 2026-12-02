@@ -11,6 +11,8 @@ import InventoryPage from './components/Inventory/InventoryPage';
 import InvoicesPage from './components/Invoices/InvoicesPage';
 import LoansPage from './components/Loans/LoansPage';
 import SettingsPage from './components/Settings/SettingsPage';
+import SuppliersPage from './components/Suppliers/SuppliersPage';
+import CashPage from './components/Cash/CashPage';
 
 const pageTitles = {
   '/dashboard': 'Dashboard',
@@ -18,7 +20,9 @@ const pageTitles = {
   '/inventory': 'Inventory Management',
   '/invoices': 'Invoices',
   '/loans': 'Borrowers & Credit Management',
-  '/settings': 'Settings'
+  '/settings': 'Settings',
+  '/suppliers': 'Suppliers',
+  '/cash': 'Daily Cash Count'
 };
 
 export default function App() {
@@ -65,6 +69,8 @@ export default function App() {
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/loans" element={<LoansPage />} />
               <Route path="/settings" element={<SettingsPage onLogout={logout} theme={theme} onThemeChange={changeTheme} />} />
+              <Route path="/suppliers" element={<SuppliersPage />} />
+              <Route path="/cash" element={<CashPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

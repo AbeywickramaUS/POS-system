@@ -59,6 +59,22 @@ export const backupAPI = {
   check: () => api.post('/backup/check', {}, { timeout: 35000 })
 };
 
+export const suppliersAPI = {
+  getAll: () => api.get('/suppliers'),
+  getById: id => api.get(`/suppliers/${id}`),
+  create: data => api.post('/suppliers', data),
+  pay: (id, data) => api.post(`/suppliers/${id}/payments`, data),
+  returnDelivery: (id, deliveryId, data) => api.post(`/suppliers/${id}/deliveries/${deliveryId}/returns`, data),
+  receiveRefund: (id, data) => api.post(`/suppliers/${id}/refunds`, data),
+  offset: (id, data) => api.post(`/suppliers/${id}/offset`, data)
+};
+
+export const cashAPI = {
+  getDay: date => api.get('/cash/day', { params: { date } }),
+  addMovement: data => api.post('/cash/movements', data),
+  saveClosing: data => api.put('/cash/closing', data)
+};
+
 // Reports API
 export const reportsAPI = {
   getDailySummary: (date) => api.get('/reports/daily-summary', { params: { date } }),

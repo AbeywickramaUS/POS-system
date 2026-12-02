@@ -21,11 +21,13 @@ This review follows a small shop's normal day. It uses source inspection, a fron
 2. **Item returns:** Invoice detail can record a partial item refund and restock decision, including the original discount and credit reversal. Reprints list returned items. Exchange is two actions: return, then new sale. Verify actual cash paid to customer separately.
 3. **Stock corrections:** A recorded correction replaces the one-unit button and stores quantity, reason, note, and cost estimate. Verify the shop staff's physical count process.
 6. **Crash safety:** Checkout, void, item returns, corrections, and borrower ledger changes use local replica-set transactions. Before this version runs, convert the shop PC's existing standalone MongoDB with the documented backup-first script. Test checkout and rollback on a separate database.
+4. **Supplier purchases and returns:** Each new delivery records the supplier, invoice, cost, upfront payment, and credit balance. Supplier returns remove units from that delivery's batch, reduce credit owed, or create a refund due. Later supplier payments, refund receipts, and credit offsets have a ledger. Old batches have no supplier identity.
+5. **Daily cash count:** Opening cash plus recorded cash transactions is compared with the owner's physical count. Cash withdrawals and expenses can be recorded as signed movements. Check payment methods and real cash handovers at the shop.
 
 ## Remaining shop workflow gaps
 
-4. **Supplier purchases:** Batches record quantity, cost, and optional expiry, but not supplier name, supplier invoice number, tax, or amount paid. Those records are needed for purchase reconciliation.
-5. **Daily cash count:** Revenue reports do not compare expected physical cash with the amount the owner counts at closing. A cash drawer device is not required.
+4. **Supplier tax and invoice detail:** The current supplier delivery stores an invoice number and gross unit cost, but not tax breakdown or an uploaded supplier invoice. Add these if the owner needs formal purchase reconciliation.
+5. **Cash discrepancies:** The screen calculates and retains the difference, but a person must investigate differences and confirm money actually changed hands. The POS has no drawer sensor.
 7. **Historical profit:** Cost of invoices created before batch tracking cannot be reconstructed from today's product cost. Profit is marked unavailable for periods containing such invoices.
 8. **Live setup:** Google authorization, scheduled backup, actual scanner, and thermal printing must be checked on the shop PC. A passing frontend build does not prove those external devices or services work.
 

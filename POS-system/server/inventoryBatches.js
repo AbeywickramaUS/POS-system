@@ -122,12 +122,12 @@ async function restore(productId, allocations, fallbackQuantity, fallbackCost) {
   throw new Error('Stock changed while restoring a sale. Retry.');
 }
 
-async function receive(productId, quantity, costPrice, expiryDate = null, source = 'purchase') {
+async function receive(productId, quantity, costPrice, expiryDate = null, source = 'purchase', batchId = new mongoose.Types.ObjectId()) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const product = await Product.findOne({ _id: productId, archivedAt: null });
     if (!product) return null;
     const batches = currentBatches(product);
-    batches.push({ _id: new mongoose.Types.ObjectId(), quantity, costPrice,
+    batches.push({ _id: batchId, quantity, costPrice,
       receivedAt: new Date(), expiryDate, source });
     const result = await Product.updateOne(
       { _id: productId, archivedAt: null, inventoryVersion: versionFilter(product) },
@@ -136,6 +136,22 @@ async function receive(productId, quantity, costPrice, expiryDate = null, source
     if (result.modifiedCount === 1) return Product.findById(productId);
   }
   throw new Error('Stock changed while receiving goods. Retry.');
+}
+
+async function removeFromBatch(productId, batchId, quantity) {
+  const product = await Product.findById(productId);
+  if (!product) throw Object.assign(new Error('Product no longer exists.'), { status: 409 });
+  const batches = currentBatches(product);
+  const batch = batches.find(row => String(row._id) === String(batchId));
+  if (!batch || roundQty(batch.quantity) < quantity) {
+    throw Object.assign(new Error('This delivery no longer has enough stock to return. Some units may have been sold or corrected.'), { status: 409 });
+  }
+  batch.quantity = roundQty(batch.quantity - quantity);
+  const result = await Product.updateOne(
+    { _id: productId, inventoryVersion: versionFilter(product), stock: { $gte: quantity } },
+    { $set: { batches }, $inc: { stock: -quantity, inventoryVersion: 1 } }
+  );
+  if (result.modifiedCount !== 1) throw Object.assign(new Error('Stock changed. Retry the supplier return.'), { status: 409 });
 }
 
 async function consumeAllocations(productId, allocations) {
@@ -159,4 +175,4 @@ async function consumeAllocations(productId, allocations) {
 }
 
 module.exports = { currentBatches, allocate, reserve, restore, receive, consumeAllocations,
-  availableToSell, sellableStockExpression, expired, expiryDay, localDate, roundQty, versionFilter };
+  availableToSell, sellableStockExpression, expired, expiryDay, localDate, roundQty, versionFilter, removeFromBatch };

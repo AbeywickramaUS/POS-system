@@ -11,6 +11,8 @@ const settingsRouter = require('./routes/settings');
 const reportsRouter = require('./routes/reports');
 const borrowersRouter = require('./routes/borrowers');
 const backupRouter = require('./routes/backup');
+const suppliersRouter = require('./routes/suppliers');
+const cashRouter = require('./routes/cash');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -48,6 +50,8 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/borrowers', borrowersRouter);
 app.use('/api/backup', backupRouter);
+app.use('/api/suppliers', suppliersRouter);
+app.use('/api/cash', cashRouter);
 
 // Health check
 app.get('/api/health', (req, res) => {

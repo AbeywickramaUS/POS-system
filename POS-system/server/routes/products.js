@@ -2,6 +2,11 @@ const express = require('express');
 const router = express.Router();
 const Product = require('../models/Product');
 const StockAdjustment = require('../models/StockAdjustment');
+const Supplier = require('../models/Supplier');
+const SupplierDelivery = require('../models/SupplierDelivery');
+const SupplierLedger = require('../models/SupplierLedger');
+const mongoose = require('mongoose');
+const { money } = require('../supplierMath');
 const runTransaction = require('../transaction');
 const { currentBatches, receive, reserve, availableToSell, sellableStockExpression, expiryDay, localDate, roundQty, versionFilter } = require('../inventoryBatches');
 
@@ -168,17 +173,42 @@ router.post('/:id/receive', async (req, res) => {
     if (!product) return res.status(404).json({ error: 'Product not found' });
     const quantity = Number(req.body?.quantity);
     const costPrice = Number(req.body?.costPrice);
+    const paid = Number(req.body?.paid ?? 0);
+    const supplierId = req.body?.supplierId;
+    const paymentMethod = req.body?.paymentMethod || 'cash';
+    const invoiceNo = String(req.body?.invoiceNo || '').trim();
     const expiryDate = req.body?.expiryDate ? new Date(req.body.expiryDate) : null;
     if (!Number.isFinite(quantity) || quantity <= 0 || roundQty(quantity) !== quantity ||
         (!product.allowDecimal && !Number.isInteger(quantity)) ||
         !Number.isFinite(costPrice) || costPrice < 0 ||
+        !Number.isFinite(paid) || paid < 0 || money(paid) !== paid ||
+        paid > money(quantity * costPrice) || !mongoose.isValidObjectId(supplierId) ||
+        !['cash', 'bank_transfer', 'card', 'other'].includes(paymentMethod) || invoiceNo.length > 100 ||
         (expiryDate && Number.isNaN(expiryDate.getTime()))) {
-      return res.status(400).json({ error: 'Enter a valid quantity, unit cost, and optional expiry date.' });
+      return res.status(400).json({ error: 'Enter a supplier, valid quantity, unit cost, amount paid, and optional expiry date.' });
     }
-    const updated = await receive(product._id, quantity, costPrice, expiryDate);
-    if (!updated) return res.status(409).json({ error: 'Product was archived while receiving stock.' });
+    const updated = await runTransaction(async () => {
+      const supplier = await Supplier.findById(supplierId);
+      if (!supplier) throw Object.assign(new Error('Supplier not found.'), { status: 404 });
+      const total = money(quantity * costPrice);
+      const batchId = new mongoose.Types.ObjectId();
+      const received = await receive(product._id, quantity, costPrice, expiryDate, 'purchase', batchId);
+      if (!received) throw Object.assign(new Error('Product was archived while receiving stock.'), { status: 409 });
+      const payableAfter = money(supplier.payable + total - paid);
+      const changed = await Supplier.findOneAndUpdate({ _id: supplier._id, version: supplier.version },
+        { $set: { payable: payableAfter }, $inc: { version: 1 } }, { new: true });
+      if (!changed) throw Object.assign(new Error('Supplier account changed. Retry.'), { status: 409 });
+      const delivery = await SupplierDelivery.create({ supplier: supplier._id, supplierName: supplier.name,
+        product: product._id, productName: product.name, batchId, invoiceNo, quantity,
+        unitCost: costPrice, total, paidAtReceipt: paid, paymentMethod, expiryDate });
+      await SupplierLedger.create({ supplier: supplier._id, delivery: delivery._id, type: 'delivery',
+        amount: total, cashAmount: paid, paymentMethod, payableBefore: supplier.payable,
+        payableAfter, refundDueBefore: supplier.refundDue, refundDueAfter: supplier.refundDue,
+        note: `${quantity} ${product.unit} ${product.name}`, reference: invoiceNo });
+      return received;
+    });
     res.json(updated);
-  } catch (error) { res.status(400).json({ error: error.message }); }
+  } catch (error) { res.status(error.status || 400).json({ error: error.message }); }
 });
 
 router.get('/:id/adjustments', async (req, res) => {

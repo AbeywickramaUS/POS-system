@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { FiGrid, FiShoppingCart, FiPackage, FiSettings, FiAlertTriangle, FiFileText, FiUsers } from 'react-icons/fi';
+import { FiGrid, FiShoppingCart, FiPackage, FiSettings, FiAlertTriangle, FiFileText, FiUsers, FiTruck, FiDollarSign } from 'react-icons/fi';
 import { toast } from 'react-toastify';
 import { productsAPI } from '../../utils/api';
 
@@ -57,6 +57,8 @@ export default function Sidebar() {
     { path: '/inventory', label: 'Inventory', icon: <FiPackage />, badge: lowStockCount > 0 ? lowStockCount : null },
     { path: '/invoices', label: 'Invoices', icon: <FiFileText /> },
     { path: '/loans', label: 'Credit / Borrowers', icon: <FiUsers /> },
+    { path: '/suppliers', label: 'Suppliers', icon: <FiTruck /> },
+    { path: '/cash', label: 'Daily Cash', icon: <FiDollarSign /> },
     { path: '/settings', label: 'Settings', icon: <FiSettings /> }
   ];
 
